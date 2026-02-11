@@ -1,0 +1,71 @@
+defmodule AllocatorOneWeb.Authorization.Helpers do
+  @moduledoc false
+
+  alias AllocatorOne.Accounts.User
+  alias AllocatorOne.Authorization.Capabilities
+
+  @type result ::
+          {:ok, map(), map()}
+          | {:error, :unauthorized}
+          | {:error, :missing_context, term()}
+          | {:error, :missing_required_capabilities}
+
+  @spec fetch_authorized_context(User.t() | nil, map(), map(), list()) :: result()
+  def fetch_authorized_context(user, %{} = required_capabilities, %{} = context_fns, context_fn_args)
+      when map_size(required_capabilities) > 0 do
+    results =
+      Enum.reduce_while(required_capabilities, {%{}, %{}}, fn
+        {key, required_capabilities}, {contexts, context_capabilities} ->
+          case Map.fetch(context_fns, key) do
+            {:ok, context_fn} ->
+              context = apply(context_fn, context_fn_args)
+
+              current_capabilities = Capabilities.get_user_capabilities(context, user)
+
+              if Enum.all?(required_capabilities, &(&1 in current_capabilities)) do
+                {:cont, {Map.put(contexts, key, context), Map.put(context_capabilities, key, current_capabilities)}}
+              else
+                {:halt, {:error, :unauthorized}}
+              end
+
+            :error ->
+              {:halt, {:error, :missing_context, key}}
+          end
+      end)
+
+    with {%{} = contexts, %{} = current_capabilities} <- results do
+      {:ok, contexts, current_capabilities}
+    end
+  end
+
+  def fetch_authorized_context(_user, %{} = required_capabilities, %{} = _context_fns, _context_fn_args)
+      when map_size(required_capabilities) == 0, do: {:error, :missing_required_capabilities}
+
+  def fetch_authorized_context(_user, _required_capabilities, _context_fns, _context_fn_args), do: {:error, :unauthorized}
+
+  @doc """
+  Gets authorization config from a module's `authorize/0` callback.
+
+  Returns the authorization config map or `nil` if the callback is not defined.
+  """
+  @spec get_authz_config(module()) :: map() | nil
+  def get_authz_config(module) do
+    if function_exported?(module, :authorize, 0),
+      do: module.authorize()
+  end
+
+  @spec get_redirect_opts(function() | binary(), list()) :: list({:to | :external, binary()})
+  def get_redirect_opts(redirect_path_or_fn, fn_args) do
+    redirect_to =
+      cond do
+        is_function(redirect_path_or_fn, 2) -> apply(redirect_path_or_fn, fn_args)
+        is_function(redirect_path_or_fn, 0) -> redirect_path_or_fn.()
+        true -> redirect_path_or_fn
+      end
+
+    redirect_uri = URI.parse(redirect_to)
+    redirect_type = if redirect_uri.host, do: :external, else: :to
+
+    [{redirect_type, redirect_to}]
+  end
+end

@@ -1,0 +1,624 @@
+defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
+  @moduledoc false
+  use AllocatorOneWeb.ConnCase, async: true
+
+  import Mox
+
+  alias AllocatorOne.Authorization.Capabilities.Mock, as: CapabilitiesMock
+  alias AllocatorOneWeb.Authorization.ControllerPlug
+
+  setup do
+    Application.put_env(:allocator_one, :authorization_capabilities_adapter, CapabilitiesMock)
+
+    on_exit(fn ->
+      Application.delete_env(:allocator_one, :authorization_capabilities_adapter)
+    end)
+  end
+
+  # Test fixtures
+
+  defmodule TestResource do
+    @moduledoc false
+    defstruct [:id, :owner_id, :public]
+  end
+
+  # Flash messages
+  @access_denied_flash "You are not authorized to access this page"
+
+  # Test helpers
+
+  defp build_conn_with_controller(conn, controller_module, action, assigns \\ []) do
+    conn =
+      conn
+      |> Phoenix.ConnTest.init_test_session(%{})
+      |> Plug.Conn.fetch_session()
+      |> Phoenix.Controller.fetch_flash([])
+      |> Plug.Conn.put_private(:phoenix_controller, controller_module)
+      |> Plug.Conn.put_private(:phoenix_action, action)
+
+    Enum.reduce(assigns, conn, fn {key, value}, acc ->
+      Plug.Conn.assign(acc, key, value)
+    end)
+  end
+
+  describe "call/2 when controller does not define authorize/0" do
+    defmodule ControllerWithoutAuthorize do
+      @moduledoc false
+    end
+
+    test "continues without authorization", %{conn: conn} do
+      conn = build_conn_with_controller(conn, ControllerWithoutAuthorize, :index)
+      result = ControllerPlug.call(conn, [])
+
+      refute result.halted
+    end
+  end
+
+  describe "action_mappings with simple capabilities" do
+    defmodule SimpleActionController do
+      use AllocatorOneWeb, :controller
+
+      @impl true
+      def authorize do
+        %{
+          context: %{
+            default: fn _action, conn, _params -> %{user: conn.assigns[:current_user]} end
+          },
+          redirect_path: "/",
+          action_mappings: %{
+            index: %{default: [:read]},
+            create: %{default: [:write]}
+          }
+        }
+      end
+    end
+
+    test "allows access when user has required capabilities", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read]
+      end)
+
+      conn = build_conn_with_controller(conn, SimpleActionController, :index, current_user: %{id: "user-1"})
+
+      result = ControllerPlug.call(conn, [])
+
+      refute result.halted
+    end
+
+    test "denies access when user lacks required capabilities", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read]
+      end)
+
+      conn = build_conn_with_controller(conn, SimpleActionController, :create, current_user: %{id: "user-1"})
+
+      result = ControllerPlug.call(conn, [])
+
+      assert result.halted
+      assert redirected_to(result) == "/"
+      assert Phoenix.Flash.get(result.assigns.flash, :error) == @access_denied_flash
+    end
+
+    test "denies access for unauthenticated users (nil user)", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, nil ->
+        []
+      end)
+
+      conn = build_conn_with_controller(conn, SimpleActionController, :index, current_user: nil)
+
+      result = ControllerPlug.call(conn, [])
+
+      assert result.halted
+      assert redirected_to(result) == "/"
+      assert Phoenix.Flash.get(result.assigns.flash, :error) == @access_denied_flash
+    end
+
+    test "raises error when action is not in mappings", %{conn: conn} do
+      conn = build_conn_with_controller(conn, SimpleActionController, :update, current_user: %{id: "user-1"})
+
+      expected_error = """
+      No authorization mapping for action :update in AllocatorOneWeb.Authorization.ControllerPlugTest.SimpleActionController.
+
+      Existing mappings: :index, :create
+
+      To fix this, add a mapping in your authorize/0 callback:
+
+          action_mappings: %{
+            update: %{example: [:write]}, # Check `example` context
+            # or
+            update: %{other: [:write]},   # Check `other` context
+            # or
+            update: :skip                 # To skip authorization
+          }
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        ControllerPlug.call(conn, [])
+      end
+    end
+  end
+
+  describe "action_mappings with :skip" do
+    defmodule SkipActionController do
+      use AllocatorOneWeb, :controller
+
+      @impl true
+      def authorize do
+        %{
+          context: %{
+            default: fn _action, conn, _params -> %{user: conn.assigns[:current_user]} end
+          },
+          redirect_path: "/",
+          action_mappings: %{
+            index: %{default: [:read]},
+            health: :skip
+          }
+        }
+      end
+    end
+
+    test "skips authorization when action mapping is :skip", %{conn: conn} do
+      conn = build_conn_with_controller(conn, SkipActionController, :health, current_user: %{id: "user-1"})
+
+      result = ControllerPlug.call(conn, [])
+
+      refute result.halted
+    end
+  end
+
+  describe "action_mappings with resource context" do
+    defmodule FetcherController do
+      use AllocatorOneWeb, :controller
+
+      alias AllocatorOneWeb.Authorization.ControllerPlugTest.TestResource
+
+      @impl true
+      def authorize do
+        %{
+          context: %{
+            resource: &fetch_resource/3
+          },
+          redirect_path: "/",
+          action_mappings: %{
+            show: %{resource: [:read]},
+            update: %{resource: [:write]}
+          }
+        }
+      end
+
+      defp fetch_resource(_action, _conn, params) do
+        %TestResource{id: params["id"], owner_id: "user-123", public: false}
+      end
+    end
+
+    test "fetches resource and allows access when user has required capabilities", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{owner_id: "user-123"}, _user ->
+        [:read]
+      end)
+
+      conn =
+        conn
+        |> Map.put(:params, %{"id" => "resource-1"})
+        |> build_conn_with_controller(FetcherController, :show, current_user: %{id: "user-123", role: :member})
+
+      result = ControllerPlug.call(conn, [])
+
+      refute result.halted
+      assert result.assigns[:resource]
+      assert result.assigns[:resource].id == "resource-1"
+    end
+
+    test "fetches resource and denies access when user lacks required capabilities", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{}, _user ->
+        [:read]
+      end)
+
+      conn =
+        conn
+        |> Map.put(:params, %{"id" => "resource-1"})
+        |> build_conn_with_controller(FetcherController, :update, current_user: %{id: "other-user", role: :member})
+
+      result = ControllerPlug.call(conn, [])
+
+      assert result.halted
+      assert redirected_to(result) == "/"
+      assert Phoenix.Flash.get(result.assigns.flash, :error) == @access_denied_flash
+    end
+  end
+
+  describe "redirect_path configuration" do
+    defmodule CustomRedirectController do
+      use AllocatorOneWeb, :controller
+
+      @impl true
+      def authorize do
+        %{
+          context: %{
+            default: fn _action, conn, _params -> %{user: conn.assigns[:current_user]} end
+          },
+          redirect_path: "/custom/redirect",
+          action_mappings: %{index: %{default: [:write]}}
+        }
+      end
+    end
+
+    test "uses custom redirect_path when provided", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read]
+      end)
+
+      conn = build_conn_with_controller(conn, CustomRedirectController, :index, current_user: %{id: "user-1"})
+
+      result = ControllerPlug.call(conn, [])
+
+      assert result.halted
+      assert redirected_to(result) == "/custom/redirect"
+      assert Phoenix.Flash.get(result.assigns.flash, :error) == @access_denied_flash
+    end
+  end
+
+  describe "no redirect_path returns 404" do
+    defmodule NoRedirectController do
+      use AllocatorOneWeb, :controller
+
+      @impl true
+      def authorize do
+        %{
+          context: %{
+            default: fn _action, conn, _params -> %{user: conn.assigns[:current_user]} end
+          },
+          action_mappings: %{index: %{default: [:write]}}
+        }
+      end
+    end
+
+    test "returns 404 Not Found when no redirect_path", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read]
+      end)
+
+      conn = build_conn_with_controller(conn, NoRedirectController, :index, current_user: %{id: "user-1"})
+
+      result = ControllerPlug.call(conn, [])
+
+      assert result.halted
+      assert result.status == 404
+      assert result.resp_body == "Not Found"
+    end
+  end
+
+  describe "context function returns map which is assigned to conn" do
+    defmodule AssignMapController do
+      use AllocatorOneWeb, :controller
+
+      @impl true
+      def authorize do
+        %{
+          context: %{
+            thing: &fetch_thing/3
+          },
+          action_mappings: %{show: %{thing: [:read]}}
+        }
+      end
+
+      defp fetch_thing(_action, _conn, params) do
+        %{id: params["id"], extra_data: "some value"}
+      end
+    end
+
+    test "assigns all keys from context return map to conn", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read]
+      end)
+
+      conn =
+        conn
+        |> Map.put(:params, %{"id" => "thing-123"})
+        |> build_conn_with_controller(AssignMapController, :show, current_user: %{id: "user-1"})
+
+      result = ControllerPlug.call(conn, [])
+
+      refute result.halted
+      assert result.assigns[:thing]
+      assert result.assigns[:thing].id == "thing-123"
+      assert result.assigns[:thing].extra_data == "some value"
+    end
+  end
+
+  describe "complete authorization flow" do
+    defmodule CompleteControllerExample do
+      @moduledoc false
+      use AllocatorOneWeb, :controller
+
+      @impl true
+      def authorize do
+        %{
+          context: %{
+            default: fn _action, conn, _params -> %{user: conn.assigns[:current_user]} end,
+            item: &fetch_item/3
+          },
+          redirect_path: "/unauthorized",
+          action_mappings: %{
+            index: %{default: [:read]},
+            create: %{default: [:write]},
+            show: %{item: [:read]},
+            update: %{item: [:write]},
+            delete: %{item: [:write]}
+          }
+        }
+      end
+
+      defp fetch_item(_action, _conn, params), do: %{id: params["id"], owner_id: "owner-1", public: false}
+    end
+
+    test "regular user can view index", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read]
+      end)
+
+      conn =
+        build_conn_with_controller(conn, CompleteControllerExample, :index, current_user: %{id: "user-1", role: :member})
+
+      result = ControllerPlug.call(conn, [])
+
+      refute result.halted
+    end
+
+    test "regular user cannot create new items", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read]
+      end)
+
+      conn =
+        build_conn_with_controller(conn, CompleteControllerExample, :create, current_user: %{id: "user-1", role: :member})
+
+      result = ControllerPlug.call(conn, [])
+
+      assert result.halted
+      assert redirected_to(result) == "/unauthorized"
+      assert Phoenix.Flash.get(result.assigns.flash, :error) == @access_denied_flash
+    end
+
+    test "owner can view their item", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn %{owner_id: "owner-1"}, _user ->
+        [:read, :write]
+      end)
+
+      conn =
+        conn
+        |> Map.put(:params, %{"id" => "item-123"})
+        |> build_conn_with_controller(CompleteControllerExample, :show, current_user: %{id: "owner-1", role: :member})
+
+      result = ControllerPlug.call(conn, [])
+
+      refute result.halted
+      assert result.assigns[:item][:id] == "item-123"
+    end
+
+    test "owner can update their item", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn %{owner_id: "owner-1"}, _user ->
+        [:read, :write]
+      end)
+
+      conn =
+        conn
+        |> Map.put(:params, %{"id" => "item-123"})
+        |> build_conn_with_controller(CompleteControllerExample, :update, current_user: %{id: "owner-1", role: :member})
+
+      result = ControllerPlug.call(conn, [])
+
+      refute result.halted
+    end
+
+    test "non-owner cannot update item", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn %{owner_id: "owner-1"}, _user ->
+        [:read]
+      end)
+
+      conn =
+        conn
+        |> Map.put(:params, %{"id" => "item-123"})
+        |> build_conn_with_controller(CompleteControllerExample, :update,
+          current_user: %{id: "other-user", role: :member}
+        )
+
+      result = ControllerPlug.call(conn, [])
+
+      assert result.halted
+      assert redirected_to(result) == "/unauthorized"
+      assert Phoenix.Flash.get(result.assigns.flash, :error) == @access_denied_flash
+    end
+
+    test "non-owner cannot delete item", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn %{owner_id: "owner-1"}, _user ->
+        [:read]
+      end)
+
+      conn =
+        conn
+        |> Map.put(:params, %{"id" => "item-123"})
+        |> build_conn_with_controller(CompleteControllerExample, :delete,
+          current_user: %{id: "other-user", role: :member}
+        )
+
+      result = ControllerPlug.call(conn, [])
+
+      assert result.halted
+      assert redirected_to(result) == "/unauthorized"
+    end
+
+    test "user with all capabilities can do everything", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn %{owner_id: "owner-1"}, _user ->
+        [:read, :write]
+      end)
+
+      conn =
+        conn
+        |> Map.put(:params, %{"id" => "item-123"})
+        |> build_conn_with_controller(CompleteControllerExample, :delete, current_user: %{id: "admin-1", role: :admin})
+
+      result = ControllerPlug.call(conn, [])
+
+      refute result.halted
+    end
+  end
+
+  describe "config validation errors" do
+    defmodule MissingContextController do
+      use AllocatorOneWeb, :controller
+
+      @impl true
+      def authorize do
+        %{
+          # context: missing!
+          action_mappings: %{index: %{default: [:read]}}
+        }
+      end
+    end
+
+    defmodule MissingActionMappingsController do
+      use AllocatorOneWeb, :controller
+
+      @impl true
+      def authorize do
+        %{
+          context: %{
+            default: fn _action, conn, _params -> %{user: conn.assigns[:current_user]} end
+          }
+          # action_mappings: missing!
+        }
+      end
+    end
+
+    defmodule MissingMultipleKeysController do
+      use AllocatorOneWeb, :controller
+
+      @impl true
+      def authorize do
+        %{
+          # context: missing!
+          # action_mappings: missing!
+        }
+      end
+    end
+
+    test "raises error when context is missing", %{conn: conn} do
+      conn = build_conn_with_controller(conn, MissingContextController, :index, current_user: %{id: "user-1"})
+
+      expected_error = """
+      Missing required authorization config keys :context in AllocatorOneWeb.Authorization.ControllerPlugTest.MissingContextController.
+
+      Your authorize/0 callback must return a map with these required keys:
+
+          def authorize do
+            %{
+              context: %{                    # Required: map of context functions
+                default: fn action, conn, params -> ... end
+              },
+              action_mappings: %{            # Required: action -> capability map
+                index: %{example: [:read]},  # Check `example` context
+                show: %{other: [:read]},     # Check `other` context
+                create: :skip                # Skip authorization
+              },
+              redirect_path: ~p"/"           # Optional: path to redirect on access denial
+            }
+          end
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        ControllerPlug.call(conn, [])
+      end
+    end
+
+    test "raises error when action_mappings is missing", %{conn: conn} do
+      conn = build_conn_with_controller(conn, MissingActionMappingsController, :index, current_user: %{id: "user-1"})
+
+      expected_error = """
+      Missing required authorization config keys :action_mappings in AllocatorOneWeb.Authorization.ControllerPlugTest.MissingActionMappingsController.
+
+      Your authorize/0 callback must return a map with these required keys:
+
+          def authorize do
+            %{
+              context: %{                    # Required: map of context functions
+                default: fn action, conn, params -> ... end
+              },
+              action_mappings: %{            # Required: action -> capability map
+                index: %{example: [:read]},  # Check `example` context
+                show: %{other: [:read]},     # Check `other` context
+                create: :skip                # Skip authorization
+              },
+              redirect_path: ~p"/"           # Optional: path to redirect on access denial
+            }
+          end
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        ControllerPlug.call(conn, [])
+      end
+    end
+
+    test "raises error listing all missing keys when multiple are missing", %{conn: conn} do
+      conn = build_conn_with_controller(conn, MissingMultipleKeysController, :index, current_user: %{id: "user-1"})
+
+      expected_error = """
+      Missing required authorization config keys :context, :action_mappings in AllocatorOneWeb.Authorization.ControllerPlugTest.MissingMultipleKeysController.
+
+      Your authorize/0 callback must return a map with these required keys:
+
+          def authorize do
+            %{
+              context: %{                    # Required: map of context functions
+                default: fn action, conn, params -> ... end
+              },
+              action_mappings: %{            # Required: action -> capability map
+                index: %{example: [:read]},  # Check `example` context
+                show: %{other: [:read]},     # Check `other` context
+                create: :skip                # Skip authorization
+              },
+              redirect_path: ~p"/"           # Optional: path to redirect on access denial
+            }
+          end
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        ControllerPlug.call(conn, [])
+      end
+    end
+  end
+
+  describe "compile-time validation" do
+    test "validates controller action mappings against controller actions in route table" do
+      Application.put_env(:allocator_one, :test_authorization_router, Module.concat(__MODULE__, "TestRouter"))
+
+      on_exit(fn ->
+        Application.delete_env(:allocator_one, :test_authorization_router)
+      end)
+
+      controller_module = Module.concat(__MODULE__, "TestController")
+
+      msg =
+        ~r/No required capabilities defined for controller action :index in AllocatorOneWeb.Authorization.ControllerPlugTest.TestController/
+
+      assert_raise ArgumentError, msg, fn ->
+        defmodule TestRouter do
+          use AllocatorOneWeb, :router
+
+          Phoenix.Router.get("/", controller_module, :index)
+        end
+
+        defmodule TestController do
+          @moduledoc false
+          use AllocatorOneWeb, :controller
+
+          @impl true
+          def authorize do
+            %{}
+          end
+
+          def index(conn, _params), do: conn
+        end
+      end
+    end
+  end
+end

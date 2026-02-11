@@ -1,0 +1,709 @@
+defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
+  @moduledoc false
+  use AllocatorOne.DataCase, async: false
+
+  import Mox
+
+  alias AllocatorOne.Authorization.Capabilities.Mock, as: CapabilitiesMock
+  alias AllocatorOneWeb.Authorization.LiveComponentHooks
+
+  setup do
+    Application.put_env(:allocator_one, :authorization_capabilities_adapter, CapabilitiesMock)
+
+    on_exit(fn ->
+      Application.delete_env(:allocator_one, :authorization_capabilities_adapter)
+    end)
+  end
+
+  defmodule TestResource do
+    @moduledoc false
+    defstruct [:id, :owner_id, :public]
+  end
+
+  @event_denied_flash "You are not authorized to perform this action"
+
+  defp build_socket(assigns) do
+    lifecycle = %Phoenix.LiveView.Lifecycle{}
+    private = %{lifecycle: lifecycle, conn_session: %{}, live_temp: %{}}
+    socket = %Phoenix.LiveView.Socket{view: TestLiveView, router: AllocatorOneWeb.Router}
+    live_action = Keyword.get(assigns, :live_action)
+    host_uri = URI.parse("http://localhost:4000")
+    socket = Phoenix.LiveView.Utils.configure_socket(socket, private, live_action, %{}, host_uri)
+
+    assigns
+    |> Keyword.delete(:live_action)
+    |> Enum.reduce(socket, fn {key, value}, acc ->
+      Phoenix.Component.assign(acc, key, value)
+    end)
+  end
+
+  describe "__authorize_event__/5 with simple capabilities" do
+    defmodule SimpleActionComponent do
+      @moduledoc false
+      use AllocatorOneWeb, :live_component
+
+      @impl true
+      def authorize do
+        %{
+          event_context: %{
+            default: fn socket, _params -> %{user: socket.assigns[:current_user]} end
+          },
+          event_mappings: %{
+            "view" => %{default: [:read]},
+            "create" => %{default: [:write]}
+          }
+        }
+      end
+    end
+
+    test "allows event when user has required capabilities" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read]
+      end)
+
+      socket =
+        build_socket(current_user: %{id: "user-1"}, __live_component__: SimpleActionComponent)
+
+      super_fn = fn _event, _params, socket -> {:noreply, socket} end
+
+      assert {:noreply, _socket} =
+               LiveComponentHooks.__authorize_event__(
+                 SimpleActionComponent,
+                 "view",
+                 %{},
+                 socket,
+                 super_fn
+               )
+    end
+
+    test "denies event when user lacks required capabilities" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read]
+      end)
+
+      socket =
+        build_socket(current_user: %{id: "user-1"}, __live_component__: SimpleActionComponent)
+
+      super_fn = fn _event, _params, socket -> {:noreply, socket} end
+
+      assert {:noreply, denied_socket} =
+               LiveComponentHooks.__authorize_event__(
+                 SimpleActionComponent,
+                 "create",
+                 %{},
+                 socket,
+                 super_fn
+               )
+
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+    end
+
+    test "denies event for unauthenticated users" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, nil ->
+        []
+      end)
+
+      socket =
+        build_socket(current_user: nil, __live_component__: SimpleActionComponent)
+
+      super_fn = fn _event, _params, socket -> {:noreply, socket} end
+
+      assert {:noreply, denied_socket} =
+               LiveComponentHooks.__authorize_event__(
+                 SimpleActionComponent,
+                 "view",
+                 %{},
+                 socket,
+                 super_fn
+               )
+
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+    end
+
+    test "raises error when event is not in mappings" do
+      socket =
+        build_socket(current_user: %{id: "user-1"}, __live_component__: SimpleActionComponent)
+
+      super_fn = fn _event, _params, socket -> {:noreply, socket} end
+
+      expected_error = """
+      No authorization mapping for event "delete" in AllocatorOneWeb.Authorization.LiveComponentHooksTest.SimpleActionComponent.
+
+      Existing mappings: "create", "view"
+
+      To fix this, add a mapping in your authorize/0 callback:
+
+          event_mappings: %{
+            "delete" => %{default: [:write]},      # For simple capability checks
+            # or
+            "delete" => %{resource: [:write]},     # For resource-based checks
+            # or
+            "delete" => :skip                      # To skip authorization
+          }
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        LiveComponentHooks.__authorize_event__(
+          SimpleActionComponent,
+          "delete",
+          %{},
+          socket,
+          super_fn
+        )
+      end
+    end
+  end
+
+  describe "__authorize_event__/5 with :skip" do
+    defmodule SkipEventComponent do
+      @moduledoc false
+      use AllocatorOneWeb, :live_component
+
+      @impl true
+      def authorize do
+        %{
+          event_context: %{
+            default: fn socket, _params -> %{user: socket.assigns[:current_user]} end
+          },
+          event_mappings: %{
+            "create" => %{default: [:write]},
+            "debug" => :skip
+          }
+        }
+      end
+    end
+
+    test "skips authorization when event mapping is :skip" do
+      socket =
+        build_socket(current_user: %{id: "user-1"}, __live_component__: SkipEventComponent)
+
+      super_called = :atomics.new(1, [])
+
+      super_fn = fn _event, _params, socket ->
+        :atomics.add(super_called, 1, 1)
+        {:noreply, socket}
+      end
+
+      assert {:noreply, _socket} =
+               LiveComponentHooks.__authorize_event__(
+                 SkipEventComponent,
+                 "debug",
+                 %{},
+                 socket,
+                 super_fn
+               )
+
+      assert :atomics.get(super_called, 1) == 1
+    end
+
+    test "skips authorization even for unauthenticated users when :skip" do
+      socket =
+        build_socket(current_user: nil, __live_component__: SkipEventComponent)
+
+      super_called = :atomics.new(1, [])
+
+      super_fn = fn _event, _params, socket ->
+        :atomics.add(super_called, 1, 1)
+        {:noreply, socket}
+      end
+
+      assert {:noreply, _socket} =
+               LiveComponentHooks.__authorize_event__(
+                 SkipEventComponent,
+                 "debug",
+                 %{},
+                 socket,
+                 super_fn
+               )
+
+      assert :atomics.get(super_called, 1) == 1
+    end
+  end
+
+  describe "__authorize_event__/5 with resource context" do
+    defmodule FetcherComponent do
+      @moduledoc false
+      use AllocatorOneWeb, :live_component
+
+      alias AllocatorOneWeb.Authorization.LiveComponentHooksTest.TestResource
+
+      @impl true
+      def authorize do
+        %{
+          event_context: %{
+            resource: &fetch_resource/2
+          },
+          event_mappings: %{
+            "delete" => %{resource: [:write]},
+            "view" => %{resource: [:read]}
+          }
+        }
+      end
+
+      defp fetch_resource(_socket, params) do
+        %TestResource{id: params["id"], owner_id: "user-123", public: false}
+      end
+    end
+
+    test "fetches resource and allows when user has required capabilities" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{owner_id: "user-123"}, _user ->
+        [:read, :write]
+      end)
+
+      socket =
+        build_socket(current_user: %{id: "user-123", role: :member}, __live_component__: FetcherComponent)
+
+      super_fn = fn _event, _params, socket -> {:noreply, socket} end
+
+      assert {:noreply, _socket} =
+               LiveComponentHooks.__authorize_event__(
+                 FetcherComponent,
+                 "delete",
+                 %{"id" => "resource-1"},
+                 socket,
+                 super_fn
+               )
+    end
+
+    test "fetches resource and denies when user lacks required capabilities" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{}, _user ->
+        [:read]
+      end)
+
+      socket =
+        build_socket(current_user: %{id: "other-user", role: :member}, __live_component__: FetcherComponent)
+
+      super_fn = fn _event, _params, socket -> {:noreply, socket} end
+
+      assert {:noreply, denied_socket} =
+               LiveComponentHooks.__authorize_event__(
+                 FetcherComponent,
+                 "delete",
+                 %{"id" => "resource-1"},
+                 socket,
+                 super_fn
+               )
+
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+    end
+
+    test "allows access with sufficient capabilities for any resource" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{}, _user ->
+        [:read, :write]
+      end)
+
+      socket =
+        build_socket(current_user: %{id: "admin-1", role: :admin}, __live_component__: FetcherComponent)
+
+      super_fn = fn _event, _params, socket -> {:noreply, socket} end
+
+      assert {:noreply, _socket} =
+               LiveComponentHooks.__authorize_event__(
+                 FetcherComponent,
+                 "delete",
+                 %{"id" => "resource-1"},
+                 socket,
+                 super_fn
+               )
+    end
+  end
+
+  describe "__authorize_event__/5 with socket assign context" do
+    defmodule AssignFetcherComponent do
+      @moduledoc false
+      use AllocatorOneWeb, :live_component
+
+      @impl true
+      def authorize do
+        %{
+          event_context: %{
+            item: &item_from_assign/2
+          },
+          event_mappings: %{
+            "update" => %{item: [:write]}
+          }
+        }
+      end
+
+      defp item_from_assign(socket, _params) do
+        socket.assigns.item
+      end
+    end
+
+    test "uses resource from assigns and allows when authorized" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn %{owner_id: "user-123"}, _user ->
+        [:write]
+      end)
+
+      socket =
+        build_socket(
+          current_user: %{id: "user-123"},
+          item: %{id: "item-1", owner_id: "user-123"},
+          __live_component__: AssignFetcherComponent
+        )
+
+      super_fn = fn _event, _params, socket -> {:noreply, socket} end
+
+      assert {:noreply, _socket} =
+               LiveComponentHooks.__authorize_event__(
+                 AssignFetcherComponent,
+                 "update",
+                 %{},
+                 socket,
+                 super_fn
+               )
+    end
+
+    test "uses resource from assigns and denies when not authorized" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn %{owner_id: "user-123"}, _user ->
+        []
+      end)
+
+      socket =
+        build_socket(
+          current_user: %{id: "other-user"},
+          item: %{id: "item-1", owner_id: "user-123"},
+          __live_component__: AssignFetcherComponent
+        )
+
+      super_fn = fn _event, _params, socket -> {:noreply, socket} end
+
+      assert {:noreply, denied_socket} =
+               LiveComponentHooks.__authorize_event__(
+                 AssignFetcherComponent,
+                 "update",
+                 %{},
+                 socket,
+                 super_fn
+               )
+
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+    end
+  end
+
+  describe "super_fn is called with correct arguments" do
+    defmodule SuperArgsComponent do
+      @moduledoc false
+      use AllocatorOneWeb, :live_component
+
+      @impl true
+      def authorize do
+        %{
+          event_context: %{
+            default: fn socket, _params -> %{user: socket.assigns[:current_user]} end
+          },
+          event_mappings: %{
+            "test_event" => %{default: [:read]}
+          }
+        }
+      end
+    end
+
+    test "passes event, params, and socket to super_fn" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read]
+      end)
+
+      socket =
+        build_socket(current_user: %{id: "user-1"}, __live_component__: SuperArgsComponent)
+
+      received_args = :ets.new(:received_args, [:set, :public])
+
+      super_fn = fn event, params, socket ->
+        :ets.insert(received_args, {:event, event})
+        :ets.insert(received_args, {:params, params})
+        :ets.insert(received_args, {:socket_id, socket.id})
+        {:noreply, socket}
+      end
+
+      params = %{"key" => "value"}
+
+      {:noreply, _socket} =
+        LiveComponentHooks.__authorize_event__(
+          SuperArgsComponent,
+          "test_event",
+          params,
+          socket,
+          super_fn
+        )
+
+      assert [{:event, "test_event"}] = :ets.lookup(received_args, :event)
+      assert [{:params, ^params}] = :ets.lookup(received_args, :params)
+      assert [{:socket_id, _}] = :ets.lookup(received_args, :socket_id)
+
+      :ets.delete(received_args)
+    end
+  end
+
+  describe "complete authorization flow" do
+    defmodule CompleteComponent do
+      @moduledoc false
+      use AllocatorOneWeb, :live_component
+
+      @impl true
+      def authorize do
+        %{
+          event_context: %{
+            default: fn socket, _params -> %{user: socket.assigns[:current_user]} end,
+            item: &fetch_item/2
+          },
+          event_mappings: %{
+            "view" => %{default: [:read]},
+            "create" => %{default: [:write]},
+            "delete" => %{item: [:write]},
+            "expand" => :skip
+          }
+        }
+      end
+
+      defp fetch_item(socket, _params), do: socket.assigns.item
+    end
+
+    test "user with read capability can trigger read events" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read]
+      end)
+
+      socket =
+        build_socket(current_user: %{id: "user-1", role: :member}, __live_component__: CompleteComponent)
+
+      super_fn = fn _event, _params, socket -> {:noreply, socket} end
+
+      assert {:noreply, _socket} =
+               LiveComponentHooks.__authorize_event__(CompleteComponent, "view", %{}, socket, super_fn)
+    end
+
+    test "user without write capability cannot trigger write events" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read]
+      end)
+
+      socket =
+        build_socket(current_user: %{id: "user-1", role: :member}, __live_component__: CompleteComponent)
+
+      super_fn = fn _event, _params, socket -> {:noreply, socket} end
+
+      assert {:noreply, denied_socket} =
+               LiveComponentHooks.__authorize_event__(CompleteComponent, "create", %{}, socket, super_fn)
+
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+    end
+
+    test "user with write capability on item can delete it" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn %{owner_id: "owner-1"}, _user ->
+        [:read, :write]
+      end)
+
+      socket =
+        build_socket(
+          current_user: %{id: "owner-1", role: :member},
+          item: %{id: "item-1", owner_id: "owner-1"},
+          __live_component__: CompleteComponent
+        )
+
+      super_fn = fn _event, _params, socket -> {:noreply, socket} end
+
+      assert {:noreply, _socket} =
+               LiveComponentHooks.__authorize_event__(CompleteComponent, "delete", %{}, socket, super_fn)
+    end
+
+    test "user without write capability on item cannot delete it" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn %{owner_id: "owner-1"}, _user ->
+        [:read]
+      end)
+
+      socket =
+        build_socket(
+          current_user: %{id: "other-user", role: :member},
+          item: %{id: "item-1", owner_id: "owner-1"},
+          __live_component__: CompleteComponent
+        )
+
+      super_fn = fn _event, _params, socket -> {:noreply, socket} end
+
+      assert {:noreply, denied_socket} =
+               LiveComponentHooks.__authorize_event__(CompleteComponent, "delete", %{}, socket, super_fn)
+
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+    end
+
+    test "user with all capabilities can perform all actions" do
+      expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
+        [:read, :write]
+      end)
+
+      socket =
+        build_socket(
+          current_user: %{id: "admin-1", role: :admin},
+          item: %{id: "item-1", owner_id: "someone-else"},
+          __live_component__: CompleteComponent
+        )
+
+      super_fn = fn _event, _params, socket -> {:noreply, socket} end
+
+      assert {:noreply, _socket} =
+               LiveComponentHooks.__authorize_event__(CompleteComponent, "create", %{}, socket, super_fn)
+
+      assert {:noreply, _socket} =
+               LiveComponentHooks.__authorize_event__(CompleteComponent, "delete", %{}, socket, super_fn)
+    end
+
+    test "skipped events work for anyone" do
+      socket =
+        build_socket(current_user: nil, __live_component__: CompleteComponent)
+
+      super_fn = fn _event, _params, socket -> {:noreply, socket} end
+
+      assert {:noreply, _socket} =
+               LiveComponentHooks.__authorize_event__(CompleteComponent, "expand", %{}, socket, super_fn)
+    end
+  end
+
+  describe "config validation errors" do
+    defmodule MissingEventContextComponent do
+      @moduledoc false
+      use AllocatorOneWeb, :live_component
+
+      @impl true
+      def authorize do
+        %{
+          # event_context: missing!
+          event_mappings: %{"view" => %{default: [:read]}}
+        }
+      end
+    end
+
+    defmodule MissingEventMappingsComponent do
+      @moduledoc false
+      use AllocatorOneWeb, :live_component
+
+      @impl true
+      def authorize do
+        %{
+          event_context: %{
+            default: fn socket, _params -> %{user: socket.assigns[:current_user]} end
+          }
+          # event_mappings: missing!
+        }
+      end
+    end
+
+    defmodule MissingBothKeysComponent do
+      @moduledoc false
+      use AllocatorOneWeb, :live_component
+
+      @impl true
+      def authorize do
+        %{
+          # event_context: missing!
+          # event_mappings: missing!
+        }
+      end
+    end
+
+    test "raises error when event_context is missing" do
+      socket = build_socket(current_user: %{id: "user-1"}, __live_component__: MissingEventContextComponent)
+      super_fn = fn _event, _params, socket -> {:noreply, socket} end
+
+      expected_error = """
+      Missing required authorization config keys :event_context in AllocatorOneWeb.Authorization.LiveComponentHooksTest.MissingEventContextComponent.
+
+      Your authorize/0 callback must return a map with these required keys:
+
+          def authorize do
+            %{
+              event_context: %{                       # Required: map of context functions
+                default: fn socket, params -> ... end # Context function: (socket, params) -> context
+              },
+              event_mappings: %{                      # Required: event_name -> capability map
+                "create" => %{default: [:write]},     # Simple capability check
+                "delete" => %{resource: [:write]},    # Resource-based check
+                "debug" => :skip                      # Skip authorization
+              }
+            }
+          end
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        LiveComponentHooks.__authorize_event__(MissingEventContextComponent, "view", %{}, socket, super_fn)
+      end
+    end
+
+    test "raises error when event_mappings is missing" do
+      socket = build_socket(current_user: %{id: "user-1"}, __live_component__: MissingEventMappingsComponent)
+      super_fn = fn _event, _params, socket -> {:noreply, socket} end
+
+      expected_error = """
+      Missing required authorization config keys :event_mappings in AllocatorOneWeb.Authorization.LiveComponentHooksTest.MissingEventMappingsComponent.
+
+      Your authorize/0 callback must return a map with these required keys:
+
+          def authorize do
+            %{
+              event_context: %{                       # Required: map of context functions
+                default: fn socket, params -> ... end # Context function: (socket, params) -> context
+              },
+              event_mappings: %{                      # Required: event_name -> capability map
+                "create" => %{default: [:write]},     # Simple capability check
+                "delete" => %{resource: [:write]},    # Resource-based check
+                "debug" => :skip                      # Skip authorization
+              }
+            }
+          end
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        LiveComponentHooks.__authorize_event__(MissingEventMappingsComponent, "view", %{}, socket, super_fn)
+      end
+    end
+
+    test "raises error listing all missing keys when both are missing" do
+      socket = build_socket(current_user: %{id: "user-1"}, __live_component__: MissingBothKeysComponent)
+      super_fn = fn _event, _params, socket -> {:noreply, socket} end
+
+      expected_error = """
+      Missing required authorization config keys :event_mappings, :event_context in AllocatorOneWeb.Authorization.LiveComponentHooksTest.MissingBothKeysComponent.
+
+      Your authorize/0 callback must return a map with these required keys:
+
+          def authorize do
+            %{
+              event_context: %{                       # Required: map of context functions
+                default: fn socket, params -> ... end # Context function: (socket, params) -> context
+              },
+              event_mappings: %{                      # Required: event_name -> capability map
+                "create" => %{default: [:write]},     # Simple capability check
+                "delete" => %{resource: [:write]},    # Resource-based check
+                "debug" => :skip                      # Skip authorization
+              }
+            }
+          end
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        LiveComponentHooks.__authorize_event__(MissingBothKeysComponent, "view", %{}, socket, super_fn)
+      end
+    end
+  end
+
+  describe "compile-time validation" do
+    test "validates event handlers in live components are mapped" do
+      msg =
+        ~r/No authorization mapping for event "test_event" in AllocatorOneWeb.Authorization.LiveComponentHooksTest.TestComponent/
+
+      assert_raise ArgumentError, msg, fn ->
+        defmodule TestComponent do
+          @moduledoc false
+          use AllocatorOneWeb, :live_component
+
+          @impl true
+          def authorize do
+            %{}
+          end
+
+          def handle_event("test_event", _params, socket), do: {:noreply, socket}
+        end
+      end
+    end
+  end
+end

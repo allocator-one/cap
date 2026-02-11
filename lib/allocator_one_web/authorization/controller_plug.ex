@@ -1,0 +1,145 @@
+defmodule AllocatorOneWeb.Authorization.ControllerPlug do
+  @moduledoc """
+  Plug for controller authorization.
+
+  Automatically plugged via `use AllocatorOneWeb, :controller`.
+  See `AllocatorOneWeb.Authorization.Controller` for usage documentation.
+  """
+  @behaviour Plug
+
+  use Gettext, backend: AllocatorOneWeb.Gettext
+
+  import Phoenix.Controller
+  import Plug.Conn
+
+  alias AllocatorOneWeb.Authorization.Helpers
+
+  @impl Plug
+  def init(opts), do: opts
+  @impl Plug
+  def call(conn, _opts) do
+    controller_module = controller_module(conn)
+    authz_config = Helpers.get_authz_config(controller_module)
+
+    if authz_config do
+      validate_config!(authz_config, controller_module)
+      authorize_action(authz_config, conn)
+    else
+      conn
+    end
+  end
+
+  defp validate_config!(authz_config, module) do
+    required_keys = [:context, :action_mappings]
+
+    missing_keys =
+      Enum.filter(required_keys, fn key ->
+        not Map.has_key?(authz_config, key)
+      end)
+
+    if missing_keys != [] do
+      raise_missing_config_keys(module, missing_keys)
+    end
+  end
+
+  defp authorize_action(authz_config, conn) do
+    %{context: context, action_mappings: action_mappings} = authz_config
+    action = action_name(conn)
+
+    case Map.get(action_mappings, action) do
+      nil ->
+        raise_missing_action_mapping(controller_module(conn), action, action_mappings)
+
+      :skip ->
+        conn
+
+      required_capabilities ->
+        case Helpers.fetch_authorized_context(
+               conn.assigns[:current_user],
+               required_capabilities,
+               context,
+               [
+                 action,
+                 conn,
+                 conn.params
+               ]
+             ) do
+          {:ok, contexts, _current_capabilities} ->
+            merge_assigns(conn, contexts)
+
+          {:error, :missing_required_capabilities} ->
+            raise_missing_action_mapping(controller_module(conn), action, action_mappings)
+
+          {:error, :missing_context, context_key} ->
+            raise ArgumentError, """
+            Missing context function with key #{inspect(context_key)} defined in #{inspect(context)}.
+            """
+
+          _ ->
+            deny_access(authz_config, conn)
+        end
+    end
+  end
+
+  defp deny_access(authz_config, conn) do
+    case Map.get(authz_config, :redirect_path) do
+      nil ->
+        conn
+        |> put_resp_content_type("text/plain")
+        |> send_resp(:not_found, "Not Found")
+        |> halt()
+
+      redirect_path_or_fn ->
+        redirect_opts = Helpers.get_redirect_opts(redirect_path_or_fn, [conn, conn.params])
+
+        conn
+        |> put_flash(:error, gettext("You are not authorized to access this page"))
+        |> redirect(redirect_opts)
+        |> halt()
+    end
+  end
+
+  defp raise_missing_action_mapping(module, action, existing_mappings) do
+    existing_actions = existing_mappings |> Map.keys() |> Enum.map_join(", ", &inspect/1)
+
+    raise ArgumentError, """
+    No authorization mapping for action #{inspect(action)} in #{inspect(module)}.
+
+    Existing mappings: #{existing_actions}
+
+    To fix this, add a mapping in your authorize/0 callback:
+
+        action_mappings: %{
+          #{action}: %{example: [:write]}, # Check `example` context
+          # or
+          #{action}: %{other: [:write]},   # Check `other` context
+          # or
+          #{action}: :skip                 # To skip authorization
+        }
+    """
+  end
+
+  defp raise_missing_config_keys(module, missing_keys) do
+    missing_list = Enum.map_join(missing_keys, ", ", &inspect/1)
+
+    raise ArgumentError, """
+    Missing required authorization config keys #{missing_list} in #{inspect(module)}.
+
+    Your authorize/0 callback must return a map with these required keys:
+
+        def authorize do
+          %{
+            context: %{                    # Required: map of context functions
+              default: fn action, conn, params -> ... end
+            },
+            action_mappings: %{            # Required: action -> capability map
+              index: %{example: [:read]},  # Check `example` context
+              show: %{other: [:read]},     # Check `other` context
+              create: :skip                # Skip authorization
+            },
+            redirect_path: ~p"/"           # Optional: path to redirect on access denial
+          }
+        end
+    """
+  end
+end

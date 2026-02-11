@@ -1,0 +1,1611 @@
+defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
+  @moduledoc false
+  use AllocatorOne.DataCase, async: false
+
+  import Mox
+
+  alias AllocatorOne.Authorization.Capabilities.Mock, as: CapabilitiesMock
+  alias AllocatorOneWeb.Authorization.LiveViewHooks
+  alias Phoenix.LiveView.Socket
+  alias Phoenix.Socket.Broadcast
+
+  setup do
+    Application.put_env(:allocator_one, :authorization_capabilities_adapter, CapabilitiesMock)
+
+    on_exit(fn ->
+      Application.delete_env(:allocator_one, :authorization_capabilities_adapter)
+    end)
+  end
+
+  defmodule TestResource do
+    @moduledoc false
+    defstruct [:id, :owner_id, :public]
+  end
+
+  # Flash messages
+  @access_denied_flash "You are not authorized to access this page"
+  @event_denied_flash "You are not authorized to perform this action"
+
+  # Test helpers
+
+  defp build_socket(assigns \\ []) do
+    lifecycle = %Phoenix.LiveView.Lifecycle{}
+    private = %{lifecycle: lifecycle, conn_session: %{}, live_temp: %{}}
+    socket = %Socket{view: TestLiveView, router: AllocatorOneWeb.Router}
+    live_action = Keyword.get(assigns, :live_action)
+    host_uri = URI.parse("http://localhost:4000")
+    socket = Phoenix.LiveView.Utils.configure_socket(socket, private, live_action, %{}, host_uri)
+
+    assigns
+    |> Keyword.delete(:live_action)
+    |> Enum.reduce(socket, fn {key, value}, acc ->
+      Phoenix.Component.assign(acc, key, value)
+    end)
+  end
+
+  defp simulate_handle_params(socket, params, uri \\ "http://example.com") do
+    lifecycle = socket.private[:lifecycle]
+    hooks = lifecycle.handle_params || []
+    hook = Enum.find(hooks, fn %{id: id} -> id == :authorization_handle_params end)
+
+    case hook do
+      nil -> {:cont, socket}
+      %{function: fun} -> fun.(params, uri, socket)
+    end
+  end
+
+  defp simulate_handle_event(socket, event, params) do
+    lifecycle = socket.private[:lifecycle]
+    hooks = lifecycle.handle_event || []
+    hook = Enum.find(hooks, fn %{id: id} -> id == :authorization_handle_event end)
+
+    case hook do
+      nil -> {:cont, socket}
+      %{function: fun} -> fun.(event, params, socket)
+    end
+  end
+
+  defp simulate_handle_info(socket, msg) do
+    lifecycle = socket.private[:lifecycle]
+    hooks = lifecycle.handle_info || []
+    hook = Enum.find(hooks, fn %{id: id} -> id == :authorization_handle_info end)
+
+    case hook do
+      nil -> {:cont, socket}
+      %{function: fun} -> fun.(msg, socket)
+    end
+  end
+
+  describe "on_mount/4 when LiveView does not define authorize/0" do
+    defmodule LiveViewWithoutAuthorize do
+      @moduledoc false
+    end
+
+    test "continues without attaching hooks" do
+      socket = build_socket()
+      socket = %{socket | view: LiveViewWithoutAuthorize}
+
+      assert {:cont, returned_socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+
+      assert returned_socket.private.lifecycle.handle_params == []
+      assert returned_socket.private.lifecycle.handle_event == []
+      assert returned_socket.private.lifecycle.handle_info == []
+    end
+  end
+
+  describe "on_mount/4 when LiveView defines authorize/0" do
+    defmodule LiveViewWithAuthorize do
+      @moduledoc false
+
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/",
+          live_action_context: %{
+            default: fn _socket, _live_action, _params -> %{} end
+          },
+          live_action_mappings: %{
+            index: %{default: [:read_items]}
+          }
+        }
+      end
+    end
+
+    test "attaches handle_params hook when live_action_mappings is present" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket = build_socket(current_user: %{id: "user-1"}, live_action: :index)
+      socket = %{socket | view: LiveViewWithAuthorize}
+
+      assert {:cont, returned_socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+
+      hooks = returned_socket.private.lifecycle.handle_params
+      assert length(hooks) == 1
+      assert %{id: id} = hd(hooks)
+      assert id == :authorization_handle_params
+    end
+  end
+
+  describe "live_action_mappings with capabilities" do
+    defmodule SimpleActionLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/",
+          live_action_context: %{
+            default: fn _socket, _live_action, _params -> %{} end
+          },
+          live_action_mappings: %{
+            index: %{default: [:read_items]},
+            new: %{default: [:write_items]}
+          }
+        }
+      end
+    end
+
+    test "allows access when user has required capabilities" do
+      expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, SimpleActionLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert {:cont, _socket} = simulate_handle_params(socket, %{})
+    end
+
+    test "denies access when user lacks required capabilities" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :new]
+        |> build_socket()
+        |> Map.put(:view, SimpleActionLiveView)
+
+      assert {:halt, denied_socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert denied_socket.redirected == {:redirect, %{to: "/", status: 302}}
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @access_denied_flash
+    end
+
+    test "denies access for unauthenticated users (nil user)" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, nil ->
+        []
+      end)
+
+      socket =
+        [current_user: nil, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, SimpleActionLiveView)
+
+      assert {:halt, denied_socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert denied_socket.redirected == {:redirect, %{to: "/", status: 302}}
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @access_denied_flash
+    end
+
+    test "raises error when live_action is not in mappings" do
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :edit]
+        |> build_socket()
+        |> Map.put(:view, SimpleActionLiveView)
+
+      expected_error = """
+      No required capabilities defined for live_action :edit in AllocatorOneWeb.Authorization.LiveViewHooksTest.SimpleActionLiveView.
+
+      Existing mappings: :index, :new
+
+      To fix this, add a mapping in your authorize/0 callback:
+
+          live_action_mappings: %{
+            edit: %{default: [:required_capability]},     # Capability check
+            edit: :skip                                   # To skip authorization
+          }
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      end
+    end
+
+    defmodule SkipLiveActionLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/",
+          live_action_context: %{
+            default: fn _socket, _live_action, _params -> %{} end
+          },
+          live_action_mappings: %{
+            index: %{default: [:read_items]},
+            admin: :skip
+          }
+        }
+      end
+    end
+
+    test "skips authorization when live_action mapping is :skip" do
+      # No expect needed - :skip bypasses capability check
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :admin]
+        |> build_socket()
+        |> Map.put(:view, SkipLiveActionLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert {:cont, _socket} = simulate_handle_params(socket, %{})
+    end
+  end
+
+  describe "live_action_mappings with context assignment" do
+    defmodule ContextAssignLiveView do
+      use AllocatorOneWeb, :live_view
+
+      alias AllocatorOneWeb.Authorization.LiveViewHooksTest.TestResource
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/",
+          live_action_context: %{
+            resource: &live_action_context/3
+          },
+          live_action_mappings: %{
+            show: %{resource: [:read_items]},
+            edit: %{resource: [:write_items]}
+          }
+        }
+      end
+
+      defp live_action_context(_socket, _live_action, params) do
+        %TestResource{id: params["id"], owner_id: "user-123", public: false}
+      end
+    end
+
+    test "assigns context value to socket when authorized" do
+      expect(CapabilitiesMock, :get_user_capabilities, 2, fn %TestResource{id: _id}, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-123"}, live_action: :show]
+        |> build_socket()
+        |> Map.put(:view, ContextAssignLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{"id" => "resource-1"}, %{}, socket)
+
+      assert socket.assigns[:resource]
+      assert socket.assigns[:resource].id == "resource-1"
+
+      assert {:cont, updated_socket} = simulate_handle_params(socket, %{"id" => "resource-1"})
+
+      assert updated_socket.assigns[:resource]
+      assert updated_socket.assigns[:resource].id == "resource-1"
+    end
+
+    test "denies access when user lacks capabilities for resource" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{}, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "other-user"}, live_action: :edit]
+        |> build_socket()
+        |> Map.put(:view, ContextAssignLiveView)
+
+      assert {:halt, denied_socket} = LiveViewHooks.on_mount(:default, %{"id" => "resource-1"}, %{}, socket)
+      assert denied_socket.redirected == {:redirect, %{to: "/", status: 302}}
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @access_denied_flash
+    end
+  end
+
+  describe "event_mappings with capabilities" do
+    defmodule EventSimpleActionLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/",
+          event_context: %{
+            default: fn _socket, _params -> %{} end
+          },
+          event_mappings: %{
+            "create" => %{default: [:write_items]},
+            "view" => %{default: [:read_items]}
+          }
+        }
+      end
+    end
+
+    test "allows event when user has required capabilities" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, EventSimpleActionLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+
+      assert {:cont, _socket} = simulate_handle_event(socket, "view", %{})
+    end
+
+    test "denies event when user lacks required capabilities" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, EventSimpleActionLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+
+      assert {:halt, denied_socket} = simulate_handle_event(socket, "create", %{})
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+    end
+
+    test "raises error when event is not in mappings" do
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, EventSimpleActionLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+
+      expected_error = """
+      No authorization mapping for event "update" in AllocatorOneWeb.Authorization.LiveViewHooksTest.EventSimpleActionLiveView.
+
+      Existing mappings: "create", "view"
+
+      To fix this, add a mapping in your authorize/0 callback:
+
+          event_mappings: %{
+            "update" => %{default: [:required_capability]},      # Capability check
+            # or
+            "update" => :skip                                    # To skip authorization
+          }
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        simulate_handle_event(socket, "update", %{})
+      end
+    end
+
+    defmodule SkipEventLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/",
+          event_context: %{
+            default: fn _socket, _params -> %{} end
+          },
+          event_mappings: %{
+            "create" => %{default: [:write_items]},
+            "debug" => :skip
+          }
+        }
+      end
+    end
+
+    test "skips authorization when event mapping is :skip" do
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, SkipEventLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert {:cont, _socket} = simulate_handle_event(socket, "debug", %{})
+    end
+  end
+
+  describe "event_mappings with context" do
+    defmodule EventResourceLiveView do
+      use AllocatorOneWeb, :live_view
+
+      alias AllocatorOneWeb.Authorization.LiveViewHooksTest.TestResource
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/",
+          event_context: %{
+            resource: &event_context/2
+          },
+          event_mappings: %{
+            "delete" => %{resource: [:write_items]}
+          }
+        }
+      end
+
+      defp event_context(_socket, params) do
+        %TestResource{id: params["id"], owner_id: "user-123", public: false}
+      end
+    end
+
+    test "passes context to capabilities check" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{owner_id: "user-123"}, _user ->
+        [:write_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-123"}, live_action: :show]
+        |> build_socket()
+        |> Map.put(:view, EventResourceLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+
+      assert {:cont, _socket} = simulate_handle_event(socket, "delete", %{"id" => "resource-1"})
+    end
+
+    test "denies event when user lacks capabilities for resource" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{}, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "other-user"}, live_action: :show]
+        |> build_socket()
+        |> Map.put(:view, EventResourceLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+
+      assert {:halt, denied_socket} = simulate_handle_event(socket, "delete", %{"id" => "resource-1"})
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+    end
+  end
+
+  describe "redirect_path configuration" do
+    defmodule CustomRedirectLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/custom/redirect",
+          live_action_context: %{
+            default: fn _socket, _live_action, _params -> %{} end
+          },
+          live_action_mappings: %{
+            index: %{default: [:write_items]}
+          }
+        }
+      end
+    end
+
+    test "uses custom redirect_path when provided" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, CustomRedirectLiveView)
+
+      assert {:halt, denied_socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert denied_socket.redirected == {:redirect, %{to: "/custom/redirect", status: 302}}
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @access_denied_flash
+    end
+  end
+
+  describe "redirect_path with zero-arity function" do
+    defmodule ZeroArityRedirectLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: fn -> "/zero-arity/redirect" end,
+          live_action_context: %{
+            default: fn _socket, _live_action, _params -> %{} end
+          },
+          live_action_mappings: %{
+            index: %{default: [:write_items]}
+          }
+        }
+      end
+    end
+
+    test "uses zero-arity function redirect_path when provided" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, ZeroArityRedirectLiveView)
+
+      assert {:halt, denied_socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert denied_socket.redirected == {:redirect, %{to: "/zero-arity/redirect", status: 302}}
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @access_denied_flash
+    end
+  end
+
+  describe "context assigns multiple keys to socket" do
+    defmodule AssignMapLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/",
+          live_action_context: %{
+            my_thing: &live_action_context/3
+          },
+          live_action_mappings: %{
+            show: %{my_thing: [:read_items]}
+          }
+        }
+      end
+
+      defp live_action_context(_socket, _live_action, params) do
+        %{id: params["id"], extra_data: "some value"}
+      end
+    end
+
+    test "assigns context value to socket" do
+      expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :show]
+        |> build_socket()
+        |> Map.put(:view, AssignMapLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{"id" => "thing-123"}, %{}, socket)
+
+      assert socket.assigns[:my_thing]
+      assert socket.assigns[:my_thing].id == "thing-123"
+      assert socket.assigns[:my_thing].extra_data == "some value"
+
+      {:cont, updated_socket} = simulate_handle_params(socket, %{"id" => "thing-123"})
+
+      assert updated_socket.assigns[:my_thing]
+      assert updated_socket.assigns[:my_thing].id == "thing-123"
+      assert updated_socket.assigns[:my_thing].extra_data == "some value"
+    end
+  end
+
+  describe "live_action_mappings with multiple contexts" do
+    defmodule MultipleContextsLiveView do
+      use AllocatorOneWeb, :live_view
+
+      alias AllocatorOneWeb.Authorization.LiveViewHooksTest.TestResource
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/",
+          live_action_context: %{
+            resource: &resource_context/3,
+            organization: &organization_context/3
+          },
+          live_action_mappings: %{
+            edit: %{
+              resource: [:write_items],
+              organization: [:manage_organization]
+            }
+          }
+        }
+      end
+
+      defp resource_context(_socket, _live_action, params) do
+        %TestResource{id: params["id"], owner_id: "user-123", public: false}
+      end
+
+      defp organization_context(_socket, _live_action, params) do
+        %{id: params["org_id"], name: "Test Org"}
+      end
+    end
+
+    test "allows access when user has all required capabilities across all contexts" do
+      expect(CapabilitiesMock, :get_user_capabilities, 4, fn context, _user ->
+        case context do
+          %TestResource{} -> [:write_items]
+          %{name: "Test Org"} -> [:manage_organization]
+        end
+      end)
+
+      socket =
+        [current_user: %{id: "user-123"}, live_action: :edit]
+        |> build_socket()
+        |> Map.put(:view, MultipleContextsLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{"id" => "resource-1", "org_id" => "org-1"}, %{}, socket)
+
+      assert socket.assigns[:resource]
+      assert socket.assigns[:resource].id == "resource-1"
+      assert socket.assigns[:organization]
+      assert socket.assigns[:organization].id == "org-1"
+
+      {:cont, updated_socket} = simulate_handle_params(socket, %{"id" => "resource-1", "org_id" => "org-1"})
+
+      assert updated_socket.assigns[:resource]
+      assert updated_socket.assigns[:resource].id == "resource-1"
+      assert updated_socket.assigns[:organization]
+      assert updated_socket.assigns[:organization].id == "org-1"
+
+      assert %{resource: resource_caps, organization: org_caps} = updated_socket.assigns[:current_capabilities]
+      assert resource_caps == [:write_items]
+      assert org_caps == [:manage_organization]
+    end
+
+    test "denies access when user lacks required capabilities in one context" do
+      expect(CapabilitiesMock, :get_user_capabilities, 2, fn context, _user ->
+        case context do
+          %TestResource{} -> [:write_items]
+          %{name: "Test Org"} -> [:read_organization]
+        end
+      end)
+
+      socket =
+        [current_user: %{id: "user-123"}, live_action: :edit]
+        |> build_socket()
+        |> Map.put(:view, MultipleContextsLiveView)
+
+      assert {:halt, denied_socket} =
+               LiveViewHooks.on_mount(:default, %{"id" => "resource-1", "org_id" => "org-1"}, %{}, socket)
+
+      assert denied_socket.redirected == {:redirect, %{to: "/", status: 302}}
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @access_denied_flash
+    end
+
+    test "denies access when user lacks required capabilities in first context" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        []
+      end)
+
+      socket =
+        [current_user: %{id: "user-456"}, live_action: :edit]
+        |> build_socket()
+        |> Map.put(:view, MultipleContextsLiveView)
+
+      assert {:halt, denied_socket} =
+               LiveViewHooks.on_mount(:default, %{"id" => "resource-1", "org_id" => "org-1"}, %{}, socket)
+
+      assert denied_socket.redirected == {:redirect, %{to: "/", status: 302}}
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @access_denied_flash
+    end
+  end
+
+  describe "complete authorization flow" do
+    defmodule CompleteLiveViewExample do
+      @moduledoc false
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/unauthorized",
+          live_action_context: %{
+            item: &live_action_context/3
+          },
+          live_action_mappings: %{
+            index: %{item: [:read_items]},
+            new: %{item: [:write_items]},
+            show: %{item: [:read_items]},
+            edit: %{item: [:write_items]}
+          },
+          event_context: %{
+            item: &event_context/2
+          },
+          event_mappings: %{
+            "delete" => %{item: [:write_items]},
+            "archive" => %{item: [:write_items]}
+          }
+        }
+      end
+
+      defp live_action_context(_socket, live_action, params) when live_action in [:show, :edit] do
+        %{id: params["id"], owner_id: "owner-1", public: false}
+      end
+
+      defp live_action_context(_socket, _live_action, _params), do: %{}
+
+      defp event_context(_socket, params) do
+        %{id: params["item_id"], owner_id: "owner-1", public: false}
+      end
+    end
+
+    test "regular user can view index" do
+      expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, CompleteLiveViewExample)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert {:cont, _socket} = simulate_handle_params(socket, %{})
+    end
+
+    test "regular user cannot create new items" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :new]
+        |> build_socket()
+        |> Map.put(:view, CompleteLiveViewExample)
+
+      assert {:halt, denied_socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert denied_socket.redirected == {:redirect, %{to: "/unauthorized", status: 302}}
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @access_denied_flash
+    end
+
+    test "owner can view their item" do
+      expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
+        [:read_items, :write_items]
+      end)
+
+      socket =
+        [current_user: %{id: "owner-1"}, live_action: :show]
+        |> build_socket()
+        |> Map.put(:view, CompleteLiveViewExample)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{"id" => "item-123"}, %{}, socket)
+
+      assert socket.assigns[:item][:id] == "item-123"
+
+      assert {:cont, updated_socket} = simulate_handle_params(socket, %{"id" => "item-123"})
+      assert updated_socket.assigns[:item][:id] == "item-123"
+    end
+
+    test "owner can delete their item" do
+      expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
+        [:read_items, :write_items]
+      end)
+
+      socket =
+        [current_user: %{id: "owner-1"}, live_action: :show]
+        |> build_socket()
+        |> Map.put(:view, CompleteLiveViewExample)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{"id" => "item-123"}, %{}, socket)
+      assert {:cont, _socket} = simulate_handle_event(socket, "delete", %{"item_id" => "item-123"})
+    end
+
+    test "non-owner cannot delete item" do
+      expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "other-user"}, live_action: :show]
+        |> build_socket()
+        |> Map.put(:view, CompleteLiveViewExample)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{"id" => "item-123"}, %{}, socket)
+      assert {:halt, denied_socket} = simulate_handle_event(socket, "delete", %{"item_id" => "item-123"})
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+    end
+
+    test "admin can do everything" do
+      expect(CapabilitiesMock, :get_user_capabilities, 3, fn _context, _user ->
+        [:read_items, :write_items, :platform_admin]
+      end)
+
+      socket =
+        [current_user: %{id: "admin-1", is_admin: true}, live_action: :edit]
+        |> build_socket()
+        |> Map.put(:view, CompleteLiveViewExample)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{"id" => "item-123"}, %{}, socket)
+
+      assert {:cont, _socket} = simulate_handle_params(socket, %{"id" => "item-123"})
+
+      assert {:cont, _socket} = simulate_handle_event(socket, "delete", %{"item_id" => "item-123"})
+    end
+  end
+
+  describe "info_mapping with capabilities" do
+    defmodule InfoSimpleActionLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/",
+          info_context: %{
+            default: fn _socket, _msg -> %{} end
+          },
+          info_mapping: &info_mapping/1
+        }
+      end
+
+      defp info_mapping({:read_notification, _data}), do: %{default: [:read_items]}
+      defp info_mapping({:write_notification, _data}), do: %{default: [:write_items]}
+      defp info_mapping(:skip_me), do: :skip
+    end
+
+    test "allows message when user has required capabilities" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, InfoSimpleActionLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert {:cont, _socket} = simulate_handle_info(socket, {:read_notification, %{id: 1}})
+    end
+
+    test "denies message when user lacks required capabilities" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, InfoSimpleActionLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+
+      assert {:halt, denied_socket} = simulate_handle_info(socket, {:write_notification, %{id: 1}})
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+    end
+
+    test "denies message for unauthenticated users (nil user)" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, nil ->
+        []
+      end)
+
+      socket =
+        [current_user: nil, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, InfoSimpleActionLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+
+      assert {:halt, denied_socket} = simulate_handle_info(socket, {:read_notification, %{id: 1}})
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+    end
+
+    test "skips authorization when info_mapping returns :skip" do
+      socket =
+        [current_user: nil, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, InfoSimpleActionLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert {:cont, _socket} = simulate_handle_info(socket, :skip_me)
+    end
+  end
+
+  describe "info_mapping with context" do
+    defmodule InfoResourceLiveView do
+      use AllocatorOneWeb, :live_view
+
+      alias AllocatorOneWeb.Authorization.LiveViewHooksTest.TestResource
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/",
+          info_context: %{
+            resource: &info_context/2
+          },
+          info_mapping: &info_mapping/1
+        }
+      end
+
+      defp info_context(_socket, {_action, resource}), do: resource
+      defp info_context(_socket, _msg), do: %{}
+
+      defp info_mapping({:resource_updated, _resource}), do: %{resource: [:read_items]}
+      defp info_mapping({:resource_deleted, _resource}), do: %{resource: [:write_items]}
+      defp info_mapping(:skip_notification), do: :skip
+    end
+
+    test "allows message when user has capabilities for resource" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{owner_id: "user-123"}, _user ->
+        [:read_items, :write_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-123"}, live_action: :show]
+        |> build_socket()
+        |> Map.put(:view, InfoResourceLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+
+      resource = %TestResource{id: "res-1", owner_id: "user-123", public: false}
+      assert {:cont, _socket} = simulate_handle_info(socket, {:resource_updated, resource})
+    end
+
+    test "denies message when user lacks capabilities for resource" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{}, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "other-user"}, live_action: :show]
+        |> build_socket()
+        |> Map.put(:view, InfoResourceLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+
+      resource = %TestResource{id: "res-1", owner_id: "user-123", public: false}
+      assert {:halt, denied_socket} = simulate_handle_info(socket, {:resource_deleted, resource})
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+    end
+
+    test "admin can access any resource" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{}, _user ->
+        [:read_items, :write_items, :platform_admin]
+      end)
+
+      socket =
+        [current_user: %{id: "admin-1", is_admin: true}, live_action: :show]
+        |> build_socket()
+        |> Map.put(:view, InfoResourceLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+
+      resource = %TestResource{id: "res-1", owner_id: "someone-else", public: false}
+      assert {:cont, _socket} = simulate_handle_info(socket, {:resource_deleted, resource})
+    end
+  end
+
+  describe "info_mapping missing clause error" do
+    defmodule InfoMissingClauseLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/",
+          info_context: %{
+            default: fn _socket, _msg -> %{} end
+          },
+          info_mapping: &info_mapping/1
+        }
+      end
+
+      # Intentionally no catch-all clause
+      defp info_mapping({:known_message, _data}), do: %{default: [:read_items]}
+    end
+
+    test "raises helpful error when no clause matches message" do
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, InfoMissingClauseLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+
+      expected_error = """
+      No info_mapping clause matches message {:unknown_message, %{id: 1}} in AllocatorOneWeb.Authorization.LiveViewHooksTest.InfoMissingClauseLiveView.
+
+      Original error: no function clause matching in AllocatorOneWeb.Authorization.LiveViewHooksTest.InfoMissingClauseLiveView.info_mapping/1
+
+      To fix this, add a matching clause in your info_mapping/1 function:
+
+          defp info_mapping({:unknown_message, %{id: 1}}) do
+            [:required_capability]                       # List of required capabilities
+            # or
+            :skip                                        # To skip authorization
+          end
+
+      Or add a catch-all clause:
+
+          defp info_mapping(_), do: :skip
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        simulate_handle_info(socket, {:unknown_message, %{id: 1}})
+      end
+    end
+  end
+
+  describe "info_mapping not configured" do
+    defmodule NoInfoMappingLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/",
+          live_action_context: %{
+            default: fn _socket, _live_action, _params -> %{} end
+          },
+          live_action_mappings: %{
+            index: %{default: [:read_items]}
+          }
+          # No info_mapping configured
+        }
+      end
+    end
+
+    test "continues without authorization when info_mapping is not configured" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, NoInfoMappingLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+
+      # Messages should pass through without authorization
+      assert {:cont, _socket} = simulate_handle_info(socket, {:any_message, %{data: "anything"}})
+    end
+  end
+
+  describe "info_mapping redirect_path configuration" do
+    defmodule InfoCustomRedirectLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/custom/info/redirect",
+          info_context: %{
+            default: fn _socket, _msg -> %{} end
+          },
+          info_mapping: &info_mapping/1
+        }
+      end
+
+      defp info_mapping({:write_action, _}), do: %{default: [:write_items]}
+    end
+
+    test "uses custom redirect_path when message is denied" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, InfoCustomRedirectLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+
+      assert {:halt, denied_socket} = simulate_handle_info(socket, {:write_action, %{}})
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+    end
+  end
+
+  describe "info_mapping with various message shapes" do
+    defmodule InfoVariousShapesLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/",
+          info_context: %{
+            default: fn _socket, _msg -> %{} end
+          },
+          info_mapping: &info_mapping/1
+        }
+      end
+
+      # Atom message
+      defp info_mapping(:simple_atom), do: %{default: [:read_items]}
+
+      # Two-element tuple
+      defp info_mapping({:two_tuple, _data}), do: %{default: [:read_items]}
+
+      # Three-element tuple
+      defp info_mapping({:three_tuple, _a, _b}), do: %{default: [:read_items]}
+
+      # Map message
+      defp info_mapping(%{type: :map_message}), do: %{default: [:read_items]}
+
+      # Struct message
+      defp info_mapping(%TestResource{}), do: %{default: [:read_items]}
+
+      # PubSub-style broadcast
+      defp info_mapping(%Broadcast{event: _}), do: %{default: [:read_items]}
+    end
+
+    test "handles atom messages" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, InfoVariousShapesLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert {:cont, _socket} = simulate_handle_info(socket, :simple_atom)
+    end
+
+    test "handles two-element tuple messages" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, InfoVariousShapesLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert {:cont, _socket} = simulate_handle_info(socket, {:two_tuple, %{id: 1}})
+    end
+
+    test "handles three-element tuple messages" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, InfoVariousShapesLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert {:cont, _socket} = simulate_handle_info(socket, {:three_tuple, "a", "b"})
+    end
+
+    test "handles map messages" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, InfoVariousShapesLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert {:cont, _socket} = simulate_handle_info(socket, %{type: :map_message, data: "test"})
+    end
+
+    test "handles struct messages" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, InfoVariousShapesLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert {:cont, _socket} = simulate_handle_info(socket, %TestResource{id: "1", owner_id: "user-1", public: false})
+    end
+
+    test "handles Phoenix.Socket.Broadcast messages" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, InfoVariousShapesLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      broadcast = %Broadcast{topic: "room:1", event: "new_msg", payload: %{}}
+      assert {:cont, _socket} = simulate_handle_info(socket, broadcast)
+    end
+  end
+
+  describe "complete flow with info_mapping" do
+    defmodule CompleteInfoLiveViewExample do
+      @moduledoc false
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/unauthorized",
+          live_action_context: %{
+            item: &live_action_context/3
+          },
+          live_action_mappings: %{
+            index: %{item: [:read_items]},
+            show: %{item: [:read_items]}
+          },
+          event_context: %{
+            item: &event_context/2
+          },
+          event_mappings: %{
+            "delete" => %{item: [:write_items]}
+          },
+          info_context: %{
+            item: &info_context/2
+          },
+          info_mapping: &info_mapping/1
+        }
+      end
+
+      defp live_action_context(_socket, :show, params) do
+        %{id: params["id"], owner_id: "owner-1", public: false}
+      end
+
+      defp live_action_context(_socket, _live_action, _params), do: %{}
+
+      defp event_context(_socket, params) do
+        %{id: params["item_id"], owner_id: "owner-1", public: false}
+      end
+
+      defp info_context(_socket, {_action, item}), do: item
+      defp info_context(_socket, _msg), do: %{}
+
+      defp info_mapping({:item_updated, _item}), do: %{item: [:read_items]}
+      defp info_mapping({:item_deleted, _item}), do: %{item: [:write_items]}
+      defp info_mapping(:broadcast_notification), do: :skip
+      defp info_mapping(_), do: :skip
+    end
+
+    test "owner receives item_updated message" do
+      expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
+        [:read_items, :write_items]
+      end)
+
+      socket =
+        [current_user: %{id: "owner-1"}, live_action: :show]
+        |> build_socket()
+        |> Map.put(:view, CompleteInfoLiveViewExample)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{"id" => "item-123"}, %{}, socket)
+
+      item = %{id: "item-123", owner_id: "owner-1", public: false}
+      assert {:cont, _socket} = simulate_handle_info(socket, {:item_updated, item})
+    end
+
+    test "non-owner is denied item_deleted message and redirected" do
+      expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "other-user"}, live_action: :show]
+        |> build_socket()
+        |> Map.put(:view, CompleteInfoLiveViewExample)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{"id" => "item-123"}, %{}, socket)
+
+      item = %{id: "item-123", owner_id: "owner-1", public: false}
+      assert {:halt, _denied_socket} = simulate_handle_info(socket, {:item_deleted, item})
+    end
+
+    test "admin receives any message" do
+      expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
+        [:read_items, :write_items, :platform_admin]
+      end)
+
+      socket =
+        [current_user: %{id: "admin-1", is_admin: true}, live_action: :show]
+        |> build_socket()
+        |> Map.put(:view, CompleteInfoLiveViewExample)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{"id" => "item-123"}, %{}, socket)
+
+      item = %{id: "item-123", owner_id: "someone-else", public: false}
+      assert {:cont, _socket} = simulate_handle_info(socket, {:item_deleted, item})
+    end
+
+    test "broadcast notifications are skipped for all users" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, CompleteInfoLiveViewExample)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert {:cont, _socket} = simulate_handle_info(socket, :broadcast_notification)
+    end
+
+    test "unknown messages fall through to catch-all skip" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, CompleteInfoLiveViewExample)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert {:cont, _socket} = simulate_handle_info(socket, {:completely_unknown, %{}})
+    end
+  end
+
+  describe "config validation errors" do
+    defmodule MissingRedirectPathLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          live_action_context: %{
+            default: fn _socket, _live_action, _params -> %{} end
+          },
+          live_action_mappings: %{
+            index: %{default: [:read_items]}
+          }
+          # redirect_path: missing!
+        }
+      end
+    end
+
+    test "raises error when redirect_path is missing" do
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, MissingRedirectPathLiveView)
+
+      expected_error = """
+      Missing required authorization config keys :redirect_path in AllocatorOneWeb.Authorization.LiveViewHooksTest.MissingRedirectPathLiveView.
+
+      Your authorize/0 callback must return a map with these required keys:
+
+          def authorize do
+            %{
+              redirect_path: ~p"/",                                  # Required: path to redirect on access denial
+              live_action_context: %{default: &live_action_context/3},  # Required if live_action_mappings present
+              live_action_mappings: %{},                             # Optional: live_action -> [:capabilities]
+              event_context: %{default: &event_context/2},           # Required if event_mappings present
+              event_mappings: %{},                                   # Optional: event_name -> [:capabilities]
+              info_context: %{default: &info_context/2},             # Required if info_mapping present
+              info_mapping: &info_mapping/1                          # Optional: (message) -> [:capabilities] | :skip
+            }
+          end
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      end
+    end
+  end
+
+  describe "assigns current_capabilities to socket" do
+    defmodule CapabilitiesAssignLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/",
+          live_action_context: %{
+            default: fn _socket, _live_action, _params -> %{} end
+          },
+          live_action_mappings: %{
+            index: %{default: [:read_items]}
+          }
+        }
+      end
+    end
+
+    test "assigns current_capabilities when authorized" do
+      expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
+        [:read_items, :write_items, :platform_admin]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, CapabilitiesAssignLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+
+      assert socket.assigns[:current_capabilities] == %{default: [:read_items, :write_items, :platform_admin]}
+
+      {:cont, updated_socket} = simulate_handle_params(socket, %{})
+
+      assert updated_socket.assigns[:current_capabilities] == %{default: [:read_items, :write_items, :platform_admin]}
+    end
+  end
+
+  describe "live_action is nil" do
+    defmodule NilLiveActionLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/",
+          live_action_context: %{
+            default: fn _socket, _live_action, _params -> %{} end
+          },
+          live_action_mappings: %{
+            nil => %{default: [:read_items]},
+            index: %{default: [:read_items]}
+          }
+        }
+      end
+    end
+
+    test "authorizes when live_action is nil and mapping exists" do
+      expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
+        [:read_items]
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: nil]
+        |> build_socket()
+        |> Map.put(:view, NilLiveActionLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert {:cont, _socket} = simulate_handle_params(socket, %{})
+    end
+
+    test "denies access when live_action is nil and user lacks capabilities" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        []
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: nil]
+        |> build_socket()
+        |> Map.put(:view, NilLiveActionLiveView)
+
+      assert {:halt, denied_socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert denied_socket.redirected == {:redirect, %{to: "/", status: 302}}
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @access_denied_flash
+    end
+
+    defmodule NoNilMappingLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/",
+          live_action_context: %{
+            default: fn _socket, _live_action, _params -> %{} end
+          },
+          live_action_mappings: %{
+            index: %{default: [:read_items]}
+          }
+        }
+      end
+    end
+
+    test "raises error when live_action is nil and no mapping exists" do
+      socket =
+        [current_user: %{id: "user-1"}, live_action: nil]
+        |> build_socket()
+        |> Map.put(:view, NoNilMappingLiveView)
+
+      expected_error = """
+      No required capabilities defined for live_action nil in AllocatorOneWeb.Authorization.LiveViewHooksTest.NoNilMappingLiveView.
+
+      Existing mappings: :index
+
+      To fix this, add a mapping in your authorize/0 callback:
+
+          live_action_mappings: %{
+            nil: %{default: [:required_capability]},     # Capability check
+            nil: :skip                                   # To skip authorization
+          }
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      end
+    end
+  end
+
+  describe "compile-time validation" do
+    test "validates event handlers in live views are mapped" do
+      msg =
+        ~r/No authorization mapping for event "test_event" in AllocatorOneWeb.Authorization.LiveViewHooksTest.TestView1/
+
+      assert_raise ArgumentError, msg, fn ->
+        defmodule TestView1 do
+          @moduledoc false
+          use AllocatorOneWeb, :live_view
+
+          @impl true
+          def authorize do
+            %{}
+          end
+
+          def handle_event("test_event", _params, socket), do: {:noreply, socket}
+        end
+      end
+    end
+
+    test "validates live action mappings against live actions in route table" do
+      Application.put_env(:allocator_one, :test_authorization_router, Module.concat(__MODULE__, "TestRouter"))
+
+      on_exit(fn ->
+        Application.delete_env(:allocator_one, :test_authorization_router)
+      end)
+
+      view_module = Module.concat(__MODULE__, "TestView2")
+
+      msg =
+        ~r/No required capabilities defined for live_action nil in AllocatorOneWeb.Authorization.LiveViewHooksTest.TestView2/
+
+      assert_raise ArgumentError, msg, fn ->
+        defmodule TestRouter do
+          use AllocatorOneWeb, :router
+
+          live "/", view_module
+        end
+
+        defmodule TestView2 do
+          @moduledoc false
+          use AllocatorOneWeb, :live_view
+
+          @impl true
+          def authorize do
+            %{}
+          end
+        end
+      end
+    end
+
+    test "validates handle_info in live views is mapped" do
+      msg =
+        ~r/No required `:info_mapping` defined for `handle_info` implementation in AllocatorOneWeb.Authorization.LiveViewHooksTest.TestView3/
+
+      assert_raise ArgumentError, msg, fn ->
+        defmodule TestView3 do
+          @moduledoc false
+          use AllocatorOneWeb, :live_view
+
+          @impl true
+          def authorize do
+            %{}
+          end
+
+          def handle_info(_msg, socket), do: {:noreply, socket}
+        end
+      end
+    end
+
+    test "validates handle_info in live views requires `info_context` config key" do
+      msg =
+        ~r/No required `:info_context` mapping defined for `handle_info` implementation in AllocatorOneWeb.Authorization.LiveViewHooksTest.TestView4/
+
+      assert_raise ArgumentError, msg, fn ->
+        defmodule TestView4 do
+          @moduledoc false
+          use AllocatorOneWeb, :live_view
+
+          @impl true
+          def authorize do
+            %{
+              info_mapping: &info_mapping/1
+            }
+          end
+
+          defp info_mapping(_msg), do: %{default: [:read]}
+
+          def handle_info(_msg, socket), do: {:noreply, socket}
+        end
+      end
+    end
+  end
+end
