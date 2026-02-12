@@ -560,19 +560,6 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
   end
 
   describe "config validation errors" do
-    defmodule MissingEventContextComponent do
-      @moduledoc false
-      use AllocatorOneWeb, :live_component
-
-      @impl true
-      def authorize do
-        %{
-          # event_context: missing!
-          event_mappings: %{"view" => %{default: [:read]}}
-        }
-      end
-    end
-
     defmodule MissingEventMappingsComponent do
       @moduledoc false
       use AllocatorOneWeb, :live_component
@@ -598,34 +585,6 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
           # event_context: missing!
           # event_mappings: missing!
         }
-      end
-    end
-
-    test "raises error when event_context is missing" do
-      socket = build_socket(current_user: %{id: "user-1"}, __live_component__: MissingEventContextComponent)
-      super_fn = fn _event, _params, socket -> {:noreply, socket} end
-
-      expected_error = """
-      Missing required authorization config keys :event_context in AllocatorOneWeb.Authorization.LiveComponentHooksTest.MissingEventContextComponent.
-
-      Your authorize/0 callback must return a map with these required keys:
-
-          def authorize do
-            %{
-              event_context: %{                       # Required: map of context functions
-                default: fn socket, params -> ... end # Context function: (socket, params) -> context
-              },
-              event_mappings: %{                      # Required: event_name -> capability map
-                "create" => %{default: [:write]},     # Simple capability check
-                "delete" => %{resource: [:write]},    # Resource-based check
-                "debug" => :skip                      # Skip authorization
-              }
-            }
-          end
-      """
-
-      assert_raise ArgumentError, expected_error, fn ->
-        LiveComponentHooks.__authorize_event__(MissingEventContextComponent, "view", %{}, socket, super_fn)
       end
     end
 
@@ -702,6 +661,71 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
           end
 
           def handle_event("test_event", _params, socket), do: {:noreply, socket}
+        end
+      end
+    end
+
+    test "validates event_context must be a map" do
+      expected_error = """
+      Missing or invalid :event_context in AllocatorOneWeb.Authorization.LiveComponentHooksTest.TestComponent3.
+
+      :event_context must be a map of context functions when :event_mappings is present.
+
+      To fix this, add :event_context in your authorize/0 callback:
+
+          event_context: %{
+            default: &my_context_function/2
+          }
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        defmodule TestComponent3 do
+          @moduledoc false
+          use AllocatorOneWeb, :live_component
+
+          @impl true
+          def authorize do
+            %{
+              event_context: :not_a_map,
+              event_mappings: %{
+                "create" => %{default: [:write]}
+              }
+            }
+          end
+
+          def handle_event("create", _params, socket), do: {:noreply, socket}
+        end
+      end
+    end
+
+    test "validates event_mappings requires event_context" do
+      expected_error = """
+      Missing or invalid :event_context in AllocatorOneWeb.Authorization.LiveComponentHooksTest.TestComponent2.
+
+      :event_context must be a map of context functions when :event_mappings is present.
+
+      To fix this, add :event_context in your authorize/0 callback:
+
+          event_context: %{
+            default: &my_context_function/2
+          }
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        defmodule TestComponent2 do
+          @moduledoc false
+          use AllocatorOneWeb, :live_component
+
+          @impl true
+          def authorize do
+            %{
+              event_mappings: %{
+                "create" => %{default: [:write]}
+              }
+            }
+          end
+
+          def handle_event("create", _params, socket), do: {:noreply, socket}
         end
       end
     end

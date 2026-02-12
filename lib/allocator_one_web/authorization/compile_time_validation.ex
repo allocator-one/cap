@@ -176,6 +176,12 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
         end
       end
 
+      validate_paired_keys!(authz_config, env.module, [
+        {:live_action_mappings, :live_action_context},
+        {:event_mappings, :event_context},
+        {:info_mapping, :info_context}
+      ])
+
       validate_event_handlers!(authz_config, module)
 
       info_mapping = :persistent_term.get(@info_mapping_key, MapSet.new())
@@ -194,18 +200,6 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
               info_mapping: &info_mapping/1
           """
         end
-
-        if not is_map(Map.get(authz_config, :info_context)) do
-          raise ArgumentError, """
-          No required `:info_context` mapping defined for `handle_info` implementation in #{inspect(env.module)}.
-
-          To fix this, add a `info_context` mapping in your authorize/0 callback:
-
-              info_context: %{
-                default: &info_context/2
-              },
-          """
-        end
       end
 
       :ok
@@ -220,11 +214,40 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
     module = env.module
 
     if authz_config do
+      validate_paired_keys!(authz_config, env.module, [
+        {:event_mappings, :event_context}
+      ])
+
       validate_event_handlers!(authz_config, module)
     end
 
     :ok
   end
+
+  defp validate_paired_keys!(authz_config, module, pairs) do
+    for {mapping_key, context_key} <- pairs,
+        Map.has_key?(authz_config, mapping_key) do
+      context = Map.get(authz_config, context_key)
+
+      if not is_map(context) do
+        raise ArgumentError, """
+        Missing or invalid #{inspect(context_key)} in #{inspect(module)}.
+
+        #{inspect(context_key)} must be a map of context functions when #{inspect(mapping_key)} is present.
+
+        To fix this, add #{inspect(context_key)} in your authorize/0 callback:
+
+            #{context_key}: %{
+              default: &my_context_function/#{context_arity(context_key)}
+            }
+        """
+      end
+    end
+  end
+
+  defp context_arity(:live_action_context), do: 3
+  defp context_arity(:event_context), do: 2
+  defp context_arity(:info_context), do: 2
 
   @router_module Module.concat(["AllocatorOneWeb", "Router"])
 

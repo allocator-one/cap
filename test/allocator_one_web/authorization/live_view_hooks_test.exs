@@ -1586,10 +1586,19 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
     end
 
     test "validates handle_info in live views requires `info_context` config key" do
-      msg =
-        ~r/No required `:info_context` mapping defined for `handle_info` implementation in AllocatorOneWeb.Authorization.LiveViewHooksTest.TestView4/
+      expected_error = """
+      Missing or invalid :info_context in AllocatorOneWeb.Authorization.LiveViewHooksTest.TestView4.
 
-      assert_raise ArgumentError, msg, fn ->
+      :info_context must be a map of context functions when :info_mapping is present.
+
+      To fix this, add :info_context in your authorize/0 callback:
+
+          info_context: %{
+            default: &my_context_function/2
+          }
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
         defmodule TestView4 do
           @moduledoc false
           use AllocatorOneWeb, :live_view
@@ -1604,6 +1613,129 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
           defp info_mapping(_msg), do: %{default: [:read]}
 
           def handle_info(_msg, socket), do: {:noreply, socket}
+        end
+      end
+    end
+
+    test "validates live_action_mappings requires live_action_context" do
+      expected_error = """
+      Missing or invalid :live_action_context in AllocatorOneWeb.Authorization.LiveViewHooksTest.TestView5.
+
+      :live_action_context must be a map of context functions when :live_action_mappings is present.
+
+      To fix this, add :live_action_context in your authorize/0 callback:
+
+          live_action_context: %{
+            default: &my_context_function/3
+          }
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        defmodule TestView5 do
+          @moduledoc false
+          use AllocatorOneWeb, :live_view
+
+          @impl true
+          def authorize do
+            %{
+              redirect_path: "/",
+              live_action_mappings: %{
+                index: %{default: [:read]}
+              }
+            }
+          end
+        end
+      end
+    end
+
+    test "validates event_mappings requires event_context" do
+      expected_error = """
+      Missing or invalid :event_context in AllocatorOneWeb.Authorization.LiveViewHooksTest.TestView6.
+
+      :event_context must be a map of context functions when :event_mappings is present.
+
+      To fix this, add :event_context in your authorize/0 callback:
+
+          event_context: %{
+            default: &my_context_function/2
+          }
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        defmodule TestView6 do
+          @moduledoc false
+          use AllocatorOneWeb, :live_view
+
+          @impl true
+          def authorize do
+            %{
+              redirect_path: "/",
+              event_mappings: %{
+                "create" => %{default: [:write]}
+              }
+            }
+          end
+        end
+      end
+    end
+
+    test "validates event_context must be a map" do
+      expected_error = """
+      Missing or invalid :event_context in AllocatorOneWeb.Authorization.LiveViewHooksTest.TestView8.
+
+      :event_context must be a map of context functions when :event_mappings is present.
+
+      To fix this, add :event_context in your authorize/0 callback:
+
+          event_context: %{
+            default: &my_context_function/2
+          }
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        defmodule TestView8 do
+          @moduledoc false
+          use AllocatorOneWeb, :live_view
+
+          @impl true
+          def authorize do
+            %{
+              redirect_path: "/",
+              event_context: :not_a_map,
+              event_mappings: %{
+                "create" => %{default: [:write]}
+              }
+            }
+          end
+        end
+      end
+    end
+
+    test "validates info_mapping requires info_context even without handle_info" do
+      expected_error = """
+      Missing or invalid :info_context in AllocatorOneWeb.Authorization.LiveViewHooksTest.TestView7.
+
+      :info_context must be a map of context functions when :info_mapping is present.
+
+      To fix this, add :info_context in your authorize/0 callback:
+
+          info_context: %{
+            default: &my_context_function/2
+          }
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        defmodule TestView7 do
+          @moduledoc false
+          use AllocatorOneWeb, :live_view
+
+          @impl true
+          def authorize do
+            %{
+              redirect_path: "/",
+              info_mapping: fn _msg -> :skip end
+            }
+          end
         end
       end
     end
