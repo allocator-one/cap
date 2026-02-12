@@ -1339,54 +1339,6 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
     end
   end
 
-  describe "config validation errors" do
-    defmodule MissingRedirectPathLiveView do
-      use AllocatorOneWeb, :live_view
-
-      @impl true
-      def authorize do
-        %{
-          live_action_context: %{
-            default: fn _socket, _live_action, _params -> %{} end
-          },
-          live_action_mappings: %{
-            index: %{default: [:read_items]}
-          }
-          # redirect_path: missing!
-        }
-      end
-    end
-
-    test "raises error when redirect_path is missing" do
-      socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
-        |> build_socket()
-        |> Map.put(:view, MissingRedirectPathLiveView)
-
-      expected_error = """
-      Missing required authorization config keys :redirect_path in AllocatorOneWeb.Authorization.LiveViewHooksTest.MissingRedirectPathLiveView.
-
-      Your authorize/0 callback must return a map with these required keys:
-
-          def authorize do
-            %{
-              redirect_path: ~p"/",                                  # Required: path to redirect on access denial
-              live_action_context: %{default: &live_action_context/3},  # Required if live_action_mappings present
-              live_action_mappings: %{},                             # Optional: live_action -> [:capabilities]
-              event_context: %{default: &event_context/2},           # Required if event_mappings present
-              event_mappings: %{},                                   # Optional: event_name -> [:capabilities]
-              info_context: %{default: &info_context/2},             # Required if info_mapping present
-              info_mapping: &info_mapping/1                          # Optional: (message) -> [:capabilities] | :skip
-            }
-          end
-      """
-
-      assert_raise ArgumentError, expected_error, fn ->
-        LiveViewHooks.on_mount(:default, %{}, %{}, socket)
-      end
-    end
-  end
-
   describe "assigns current_capabilities to socket" do
     defmodule CapabilitiesAssignLiveView do
       use AllocatorOneWeb, :live_view
@@ -1527,7 +1479,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
           @impl true
           def authorize do
-            %{}
+            %{redirect_path: "/"}
           end
 
           def handle_event("test_event", _params, socket), do: {:noreply, socket}
@@ -1560,7 +1512,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
           @impl true
           def authorize do
-            %{}
+            %{redirect_path: "/"}
           end
         end
       end
@@ -1577,7 +1529,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
           @impl true
           def authorize do
-            %{}
+            %{redirect_path: "/"}
           end
 
           def handle_info(_msg, socket), do: {:noreply, socket}
@@ -1606,6 +1558,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
           @impl true
           def authorize do
             %{
+              redirect_path: "/",
               info_mapping: &info_mapping/1
             }
           end
@@ -1734,6 +1687,63 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
             %{
               redirect_path: "/",
               info_mapping: fn _msg -> :skip end
+            }
+          end
+        end
+      end
+    end
+
+    test "validates redirect_path is required for live views" do
+      expected_error = """
+      Missing required :redirect_path in AllocatorOneWeb.Authorization.LiveViewHooksTest.TestView9.
+
+      Your authorize/0 callback must include a redirect_path:
+
+          redirect_path: ~p"/",  # path to redirect on access denial
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        defmodule TestView9 do
+          @moduledoc false
+          use AllocatorOneWeb, :live_view
+
+          @impl true
+          def authorize do
+            %{
+              live_action_context: %{
+                default: fn _socket, _live_action, _params -> %{} end
+              },
+              live_action_mappings: %{
+                index: %{default: [:read_items]}
+              }
+            }
+          end
+        end
+      end
+    end
+
+    test "validates redirect_path value type" do
+      expected_error = """
+      Unsupported redirect_path value #Function<0.62854698/1 in AllocatorOneWeb.Authorization.LiveViewHooksTest.TestView10.authorize/0> in AllocatorOneWeb.Authorization.LiveViewHooksTest.TestView10.
+
+      redirect_path must be a string, a 0-arity function, or a 2-arity function (receives socket/conn and params).
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        defmodule TestView10 do
+          @moduledoc false
+          use AllocatorOneWeb, :live_view
+
+          @impl true
+          def authorize do
+            %{
+              redirect_path: fn _socket -> "/one-arity/redirect" end,
+              live_action_context: %{
+                default: fn _socket, _live_action, _params -> %{} end
+              },
+              live_action_mappings: %{
+                index: %{default: [:write_items]}
+              }
             }
           end
         end

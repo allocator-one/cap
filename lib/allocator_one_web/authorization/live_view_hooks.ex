@@ -18,8 +18,6 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
     authz_config = Helpers.get_authz_config(live_view_module)
 
     if authz_config do
-      validate_config!(authz_config, live_view_module)
-
       # verify on mount
       with {:cont, socket} <- handle_params_hook(authz_config, params, nil, socket) do
         socket =
@@ -32,19 +30,6 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
       end
     else
       {:cont, socket}
-    end
-  end
-
-  defp validate_config!(authz_config, module) do
-    required_keys = [:redirect_path]
-
-    missing_keys =
-      Enum.filter(required_keys, fn key ->
-        not Map.has_key?(authz_config, key)
-      end)
-
-    if missing_keys != [] do
-      raise_missing_config_keys(module, missing_keys)
     end
   end
 
@@ -275,28 +260,6 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
     Or add a catch-all clause:
 
         defp info_mapping(_), do: :skip
-    """
-  end
-
-  defp raise_missing_config_keys(module, missing_keys) do
-    missing_list = Enum.map_join(missing_keys, ", ", &inspect/1)
-
-    raise ArgumentError, """
-    Missing required authorization config keys #{missing_list} in #{inspect(module)}.
-
-    Your authorize/0 callback must return a map with these required keys:
-
-        def authorize do
-          %{
-            redirect_path: ~p"/",                                  # Required: path to redirect on access denial
-            live_action_context: %{default: &live_action_context/3},  # Required if live_action_mappings present
-            live_action_mappings: %{},                             # Optional: live_action -> [:capabilities]
-            event_context: %{default: &event_context/2},           # Required if event_mappings present
-            event_mappings: %{},                                   # Optional: event_name -> [:capabilities]
-            info_context: %{default: &info_context/2},             # Required if info_mapping present
-            info_mapping: &info_mapping/1                          # Optional: (message) -> [:capabilities] | :skip
-          }
-        end
     """
   end
 end

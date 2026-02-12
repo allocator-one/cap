@@ -108,6 +108,8 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
             end
         end
 
+      validate_redirect_path!(authz_config, env.module)
+
       controller_action_mappings = Map.get(authz_config, :action_mappings, %{})
 
       for action <- controller_actions do
@@ -154,6 +156,8 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
                 live_actions
             end
         end
+
+      validate_redirect_path!(authz_config, env.module, true)
 
       live_action_mappings = Map.get(authz_config, :live_action_mappings, %{})
 
@@ -222,6 +226,32 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
     end
 
     :ok
+  end
+
+  defp validate_redirect_path!(authz_config, module, required? \\ false) do
+    case Map.fetch(authz_config, :redirect_path) do
+      {:ok, value} when is_binary(value) or is_function(value, 0) or is_function(value, 2) ->
+        :ok
+
+      {:ok, value} ->
+        raise ArgumentError, """
+        Unsupported redirect_path value #{inspect(value)} in #{inspect(module)}.
+
+        redirect_path must be a string, a 0-arity function, or a 2-arity function (receives socket/conn and params).
+        """
+
+      :error when required? ->
+        raise ArgumentError, """
+        Missing required :redirect_path in #{inspect(module)}.
+
+        Your authorize/0 callback must include a redirect_path:
+
+            redirect_path: ~p"/",  # path to redirect on access denial
+        """
+
+      :error ->
+        :ok
+    end
   end
 
   defp validate_paired_keys!(authz_config, module, pairs) do
