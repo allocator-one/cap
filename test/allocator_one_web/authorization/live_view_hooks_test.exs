@@ -1023,6 +1023,43 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
     end
   end
 
+  describe "info_mapping does not swallow inner FunctionClauseError" do
+    defmodule InfoInnerErrorLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: "/",
+          info_context: %{
+            default: fn _socket, _msg -> %{} end
+          },
+          info_mapping: &info_mapping/1
+        }
+      end
+
+      defp info_mapping({:trigger_inner_error, value}) do
+        # This calls a helper that raises FunctionClauseError internally
+        inner_helper(value)
+      end
+
+      defp inner_helper(:ok), do: %{default: [:read_items]}
+    end
+
+    test "reraises FunctionClauseError from inner function calls" do
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, InfoInnerErrorLiveView)
+
+      {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+
+      assert_raise FunctionClauseError, ~r/inner_helper\/1/, fn ->
+        simulate_handle_info(socket, {:trigger_inner_error, :bad_value})
+      end
+    end
+  end
+
   describe "info_mapping not configured" do
     defmodule NoInfoMappingLiveView do
       use AllocatorOneWeb, :live_view

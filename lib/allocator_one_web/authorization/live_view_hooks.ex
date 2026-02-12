@@ -185,7 +185,13 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
     info_mapping_fn.(msg)
   rescue
     e in FunctionClauseError ->
-      raise_missing_info_mapping(socket.view, msg, e)
+      fn_info = Function.info(info_mapping_fn)
+
+      if e.module == fn_info[:module] and e.function == fn_info[:name] and e.arity == fn_info[:arity] do
+        raise_missing_info_mapping(socket.view, msg, e)
+      else
+        reraise e, __STACKTRACE__
+      end
   end
 
   defp deny_access(authz_config, socket, params) do
