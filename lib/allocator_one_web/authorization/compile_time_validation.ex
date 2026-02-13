@@ -9,40 +9,29 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
   Use private functions with `Module.concat` for any application module references.
   """
 
-  @event_handlers_key :auth_validation_event_handlers
-  @info_mapping_key :auth_validation_info_mapping
-
   def __on_definition__(env, _kind, :handle_event, args, _guards, _body) do
-    event_handlers = :persistent_term.get(@event_handlers_key, %{})
-
     if Module.defines?(env.module, {:authorize, 0}) do
-      event_handlers =
-        case List.first(args) do
-          event_name when is_binary(event_name) ->
-            Map.update(event_handlers, env.module, [event_name], fn events -> [event_name | events] end)
+      case List.first(args) do
+        event_name when is_binary(event_name) ->
+          Module.put_attribute(env.module, :_auth_event_handlers, event_name)
 
-          # ignore the handle_event wrapper injected by the `before_compile` hook
-          {_, _, AllocatorOneWeb.Authorization.LiveComponentHooks} ->
-            event_handlers
+        # ignore the handle_event wrapper injected by the `before_compile` hook
+        {_, _, AllocatorOneWeb.Authorization.LiveComponentHooks} ->
+          :ok
 
-          _ ->
-            raise ArgumentError, """
-            authorize/0 callback cannot be used with handle_event/3 clauses that do not pattern match directly on the event name.
-            """
-        end
-
-      :persistent_term.put(@event_handlers_key, event_handlers)
+        _ ->
+          raise ArgumentError, """
+          authorize/0 callback cannot be used with handle_event/3 clauses that do not pattern match directly on the event name.
+          """
+      end
     end
 
     :ok
   end
 
   def __on_definition__(env, _kind, :handle_info, _args, _guards, _body) do
-    info_mapping = :persistent_term.get(@info_mapping_key, MapSet.new())
-
     if Module.defines?(env.module, {:authorize, 0}) do
-      info_mapping = MapSet.put(info_mapping, env.module)
-      :persistent_term.put(@info_mapping_key, info_mapping)
+      Module.put_attribute(env.module, :_auth_has_handle_info?, true)
     end
 
     :ok
@@ -74,18 +63,10 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
     :ok
   end
 
-  defp validate_event_handlers!(authz_config, module) do
-    event_handlers = :persistent_term.get(@event_handlers_key, %{})
-
-    case Map.fetch(event_handlers, module) do
-      {:ok, event_names} ->
-        :persistent_term.put(@event_handlers_key, Map.delete(event_handlers, module))
-        Enum.each(event_names, &validate_event_handler!(authz_config, module, &1))
-        :ok
-
-      _ ->
-        :ok
-    end
+  defp validate_event_handlers!(authz_config, env) do
+    env.module
+    |> Module.get_attribute(:_auth_event_handlers, [])
+    |> Enum.each(&validate_event_handler!(authz_config, env.module, &1))
   end
 
   def validate_controller(env, _bytecode) do
@@ -186,13 +167,9 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
         {:info_mapping, :info_context}
       ])
 
-      validate_event_handlers!(authz_config, module)
+      validate_event_handlers!(authz_config, env)
 
-      info_mapping = :persistent_term.get(@info_mapping_key, MapSet.new())
-
-      if MapSet.member?(info_mapping, env.module) do
-        :persistent_term.put(@info_mapping_key, MapSet.delete(info_mapping, env.module))
-
+      if Module.get_attribute(env.module, :_auth_has_handle_info?) do
         info_mapping_fn = Map.get(authz_config, :info_mapping)
 
         if not is_function(info_mapping_fn, 1) do
@@ -215,14 +192,13 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
   def validate_live_component(env, _bytecode) do
     Code.ensure_compiled!(env.module)
     authz_config = get_authz_config(env.module)
-    module = env.module
 
     if authz_config do
       validate_paired_keys!(authz_config, env.module, [
         {:event_mappings, :event_context}
       ])
 
-      validate_event_handlers!(authz_config, module)
+      validate_event_handlers!(authz_config, env)
     end
 
     :ok

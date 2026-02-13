@@ -1524,6 +1524,25 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end
     end
 
+    test "raises when handle_event does not pattern match on event name" do
+      msg =
+        ~r/authorize\/0 callback cannot be used with handle_event\/3 clauses that do not pattern match directly on the event name/
+
+      assert_raise ArgumentError, msg, fn ->
+        defmodule TestView11 do
+          @moduledoc false
+          use AllocatorOneWeb, :live_view
+
+          @impl true
+          def authorize do
+            %{redirect_path: "/"}
+          end
+
+          def handle_event(event, _params, socket) when is_binary(event), do: {:noreply, socket}
+        end
+      end
+    end
+
     test "validates live action mappings against live actions in route table" do
       Application.put_env(:allocator_one, :test_authorization_router, Module.concat(__MODULE__, "TestRouter"))
 
