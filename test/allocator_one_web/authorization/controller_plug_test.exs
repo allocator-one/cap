@@ -1,6 +1,8 @@
 defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
   @moduledoc false
-  use AllocatorOneWeb.ConnCase, async: true
+  # This module mutates application env for the capabilities adapter.
+  # Keep it synchronous to avoid leaking adapter state across async tests.
+  use AllocatorOneWeb.ConnCase, async: false
 
   import Mox
 
