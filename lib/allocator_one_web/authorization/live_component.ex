@@ -12,8 +12,8 @@ defmodule AllocatorOneWeb.Authorization.LiveComponent do
             item: &item_context/2
           },
           event_mappings: %{
-            "delete" => %{item: [:write]},
-            "toggle" => %{default: [:read]},
+            "delete" => %{item: ~CAP(write)},
+            "toggle" => %{default: ~CAP(read)},
             "expand" => :skip
           }
         }
@@ -45,7 +45,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponent do
 
   For `event_mappings`:
 
-  - `%{context_key: [:capability, ...]}` - Map of context keys to required capabilities.
+  - `%{context_key: ~CAP(capability ...)}` - Map of context keys to required capabilities.
     - Each context key must have a corresponding function in the event_context map.
     - All listed capabilities must be present for authorization to succeed.
   - `:skip` - Allow the event without authorization.
@@ -55,21 +55,21 @@ defmodule AllocatorOneWeb.Authorization.LiveComponent do
   Simple capability check using default context:
 
       event_mappings: %{
-        "view" => %{default: [:read]},
-        "create" => %{default: [:write]}
+        "view" => %{default: ~CAP(read)},
+        "create" => %{default: ~CAP(write)}
       }
 
   Resource-based check using item context:
 
       event_mappings: %{
-        "delete" => %{item: [:write]},
-        "edit" => %{item: [:write]}
+        "delete" => %{item: ~CAP(write)},
+        "edit" => %{item: ~CAP(write)}
       }
 
   Multiple context checks:
 
       event_mappings: %{
-        "save" => %{default: [:write], item: [:write]}
+        "save" => %{default: ~CAP(write), item: ~CAP(write)}
       }
 
   ## Data Freshness

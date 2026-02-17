@@ -225,7 +225,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
     To fix this, add a mapping in your authorize/0 callback:
 
         live_action_mappings: %{
-          #{Atom.to_string(live_action)}: %{default: [:required_capability]},     # Capability check
+          #{Atom.to_string(live_action)}: %{default: ~CAP(required_capability)},  # Capability check
           #{Atom.to_string(live_action)}: :skip                                   # To skip authorization
         }
     """
@@ -242,7 +242,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
     To fix this, add a mapping in your authorize/0 callback:
 
         event_mappings: %{
-          "#{event}" => %{default: [:required_capability]},      # Capability check
+          "#{event}" => %{default: ~CAP(required_capability)},   # Capability check
           # or
           "#{event}" => :skip                                    # To skip authorization
         }
@@ -258,7 +258,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
     To fix this, add a matching clause in your info_mapping/1 function:
 
         defp info_mapping(#{inspect(msg)}) do
-          [:required_capability]                       # List of required capabilities
+          %{default: ~CAP(required_capability)}        # Context with required capabilities
           # or
           :skip                                        # To skip authorization
         end

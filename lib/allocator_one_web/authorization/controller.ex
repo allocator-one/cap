@@ -13,11 +13,11 @@ defmodule AllocatorOneWeb.Authorization.Controller do
           },
           redirect_path: ~p"/unauthorized",
           action_mappings: %{
-            index: %{default: [:read]},
-            show: %{item: [:read]},
-            create: %{default: [:write]},
-            update: %{item: [:write]},
-            delete: %{item: [:write]}
+            index: %{default: ~CAP(read)},
+            show: %{item: ~CAP(read)},
+            create: %{default: ~CAP(write)},
+            update: %{item: ~CAP(write)},
+            delete: %{item: ~CAP(write)}
           }
         }
       end
@@ -50,7 +50,7 @@ defmodule AllocatorOneWeb.Authorization.Controller do
 
   For `action_mappings`:
 
-  - `%{context_key: [:capability, ...]}` - Map of context keys to required capabilities.
+  - `%{context_key: ~CAP(capability ...)}` - Map of context keys to required capabilities.
     - Each context key must have a corresponding function in the context map.
     - All listed capabilities must be present for authorization to succeed.
   - `:skip` - Allow without authorization.
@@ -60,21 +60,21 @@ defmodule AllocatorOneWeb.Authorization.Controller do
   Simple capability check using default context:
 
       action_mappings: %{
-        index: %{default: [:read]},
-        create: %{default: [:write]}
+        index: %{default: ~CAP(read)},
+        create: %{default: ~CAP(write)}
       }
 
   Resource-based check using item context:
 
       action_mappings: %{
-        show: %{item: [:read]},
-        update: %{item: [:write]}
+        show: %{item: ~CAP(read)},
+        update: %{item: ~CAP(write)}
       }
 
   Multiple context checks:
 
       action_mappings: %{
-        update: %{default: [:write], item: [:write]}
+        update: %{default: ~CAP(write), item: ~CAP(write)}
       }
 
   ## Data Freshness

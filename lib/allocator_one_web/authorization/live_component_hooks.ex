@@ -110,11 +110,11 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
     To fix this, add a mapping in your authorize/0 callback:
 
         event_mappings: %{
-          "#{event}" => %{default: [:write]},      # For simple capability checks
+          "#{event}" => %{default: ~CAP(write)},      # For simple capability checks
           # or
-          "#{event}" => %{resource: [:write]},     # For resource-based checks
+          "#{event}" => %{resource: ~CAP(write)},     # For resource-based checks
           # or
-          "#{event}" => :skip                      # To skip authorization
+          "#{event}" => :skip                         # To skip authorization
         }
     """
   end
@@ -135,8 +135,8 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
               default: fn socket, params -> ... end # Context function: (socket, params) -> context
             },
             event_mappings: %{                      # Required: event_name -> capability map
-              "create" => %{default: [:write]},     # Simple capability check
-              "delete" => %{resource: [:write]},    # Resource-based check
+              "create" => %{default: ~CAP(write)},  # Simple capability check
+              "delete" => %{resource: ~CAP(write)}, # Resource-based check
               "debug" => :skip                      # Skip authorization
             }
           }

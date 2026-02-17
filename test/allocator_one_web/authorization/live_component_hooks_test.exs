@@ -2,6 +2,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
   @moduledoc false
   use AllocatorOne.DataCase, async: false
 
+  import AllocatorOne.Authorization.Capabilities, only: [sigil_CAP: 2]
   import Mox
 
   alias AllocatorOne.Authorization.Capabilities.Mock, as: CapabilitiesMock
@@ -49,8 +50,8 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
             default: fn socket, _params -> %{user: socket.assigns[:current_user]} end
           },
           event_mappings: %{
-            "view" => %{default: [:read]},
-            "create" => %{default: [:write]}
+            "view" => %{default: ~CAP(read)},
+            "create" => %{default: ~CAP(write)}
           }
         }
       end
@@ -58,7 +59,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
     test "allows event when user has required capabilities" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read]
+        ~CAP(read)
       end)
 
       socket =
@@ -78,7 +79,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
     test "denies event when user lacks required capabilities" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read]
+        ~CAP(read)
       end)
 
       socket =
@@ -134,11 +135,11 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
       To fix this, add a mapping in your authorize/0 callback:
 
           event_mappings: %{
-            "delete" => %{default: [:write]},      # For simple capability checks
+            "delete" => %{default: ~CAP(write)},      # For simple capability checks
             # or
-            "delete" => %{resource: [:write]},     # For resource-based checks
+            "delete" => %{resource: ~CAP(write)},     # For resource-based checks
             # or
-            "delete" => :skip                      # To skip authorization
+            "delete" => :skip                         # To skip authorization
           }
       """
 
@@ -166,7 +167,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
             default: fn socket, _params -> %{user: socket.assigns[:current_user]} end
           },
           event_mappings: %{
-            "create" => %{default: [:write]},
+            "create" => %{default: ~CAP(write)},
             "debug" => :skip
           }
         }
@@ -234,8 +235,8 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
             resource: &fetch_resource/2
           },
           event_mappings: %{
-            "delete" => %{resource: [:write]},
-            "view" => %{resource: [:read]}
+            "delete" => %{resource: ~CAP(write)},
+            "view" => %{resource: ~CAP(read)}
           }
         }
       end
@@ -247,7 +248,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
     test "fetches resource and allows when user has required capabilities" do
       expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{owner_id: "user-123"}, _user ->
-        [:read, :write]
+        ~CAP(read write)
       end)
 
       socket =
@@ -267,7 +268,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
     test "fetches resource and denies when user lacks required capabilities" do
       expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{}, _user ->
-        [:read]
+        ~CAP(read)
       end)
 
       socket =
@@ -289,7 +290,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
     test "allows access with sufficient capabilities for any resource" do
       expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{}, _user ->
-        [:read, :write]
+        ~CAP(read write)
       end)
 
       socket =
@@ -320,7 +321,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
             item: &item_from_assign/2
           },
           event_mappings: %{
-            "update" => %{item: [:write]}
+            "update" => %{item: ~CAP(write)}
           }
         }
       end
@@ -332,7 +333,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
     test "uses resource from assigns and allows when authorized" do
       expect(CapabilitiesMock, :get_user_capabilities, fn %{owner_id: "user-123"}, _user ->
-        [:write]
+        ~CAP(write)
       end)
 
       socket =
@@ -393,7 +394,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
             default: fn socket, _params -> %{user: socket.assigns[:current_user]} end
           },
           event_mappings: %{
-            "test_event" => %{default: [:read]}
+            "test_event" => %{default: ~CAP(read)}
           }
         }
       end
@@ -401,7 +402,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
     test "passes event, params, and socket to super_fn" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read]
+        ~CAP(read)
       end)
 
       socket =
@@ -448,9 +449,9 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
             item: &fetch_item/2
           },
           event_mappings: %{
-            "view" => %{default: [:read]},
-            "create" => %{default: [:write]},
-            "delete" => %{item: [:write]},
+            "view" => %{default: ~CAP(read)},
+            "create" => %{default: ~CAP(write)},
+            "delete" => %{item: ~CAP(write)},
             "expand" => :skip
           }
         }
@@ -461,7 +462,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
     test "user with read capability can trigger read events" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read]
+        ~CAP(read)
       end)
 
       socket =
@@ -475,7 +476,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
     test "user without write capability cannot trigger write events" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read]
+        ~CAP(read)
       end)
 
       socket =
@@ -491,7 +492,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
     test "user with write capability on item can delete it" do
       expect(CapabilitiesMock, :get_user_capabilities, fn %{owner_id: "owner-1"}, _user ->
-        [:read, :write]
+        ~CAP(read write)
       end)
 
       socket =
@@ -509,7 +510,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
     test "user without write capability on item cannot delete it" do
       expect(CapabilitiesMock, :get_user_capabilities, fn %{owner_id: "owner-1"}, _user ->
-        [:read]
+        ~CAP(read)
       end)
 
       socket =
@@ -529,7 +530,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
     test "user with all capabilities can perform all actions" do
       expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
-        [:read, :write]
+        ~CAP(read write)
       end)
 
       socket =
@@ -603,8 +604,8 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
                 default: fn socket, params -> ... end # Context function: (socket, params) -> context
               },
               event_mappings: %{                      # Required: event_name -> capability map
-                "create" => %{default: [:write]},     # Simple capability check
-                "delete" => %{resource: [:write]},    # Resource-based check
+                "create" => %{default: ~CAP(write)},  # Simple capability check
+                "delete" => %{resource: ~CAP(write)}, # Resource-based check
                 "debug" => :skip                      # Skip authorization
               }
             }
@@ -631,8 +632,8 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
                 default: fn socket, params -> ... end # Context function: (socket, params) -> context
               },
               event_mappings: %{                      # Required: event_name -> capability map
-                "create" => %{default: [:write]},     # Simple capability check
-                "delete" => %{resource: [:write]},    # Resource-based check
+                "create" => %{default: ~CAP(write)},  # Simple capability check
+                "delete" => %{resource: ~CAP(write)}, # Resource-based check
                 "debug" => :skip                      # Skip authorization
               }
             }
@@ -688,7 +689,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
             %{
               event_context: :not_a_map,
               event_mappings: %{
-                "create" => %{default: [:write]}
+                "create" => %{default: ~CAP(write)}
               }
             }
           end
@@ -720,12 +721,94 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
           def authorize do
             %{
               event_mappings: %{
+                "create" => %{default: ~CAP(write)}
+              }
+            }
+          end
+
+          def handle_event("create", _params, socket), do: {:noreply, socket}
+        end
+      end
+    end
+
+    test "raises when event_mappings contains a bare capability" do
+      msg =
+        ~r/Invalid bare capability :write in context :default of "create" in AllocatorOneWeb.Authorization.LiveComponentHooksTest.TestComponent4/
+
+      assert_raise ArgumentError, msg, fn ->
+        defmodule TestComponent4 do
+          @moduledoc false
+          use AllocatorOneWeb, :live_component
+
+          @impl true
+          def authorize do
+            %{
+              event_context: %{
+                default: fn _socket, _params -> %{} end
+              },
+              event_mappings: %{
                 "create" => %{default: [:write]}
               }
             }
           end
 
           def handle_event("create", _params, socket), do: {:noreply, socket}
+        end
+      end
+    end
+
+    test "raises when event_mappings references undefined context key" do
+      expected_error = """
+      Missing context function for :resource in :event_context in AllocatorOneWeb.Authorization.LiveComponentHooksTest.TestComponent5.
+
+      To fix this, add :resource in the :event_context authorize/0 callback:
+
+        event_context: %{
+          resource: &my_context_function/2
+        }
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        defmodule TestComponent5 do
+          @moduledoc false
+          use AllocatorOneWeb, :live_component
+
+          @impl true
+          def authorize do
+            %{
+              event_context: %{
+                default: fn _socket, _params -> %{} end
+              },
+              event_mappings: %{
+                "delete" => %{resource: ~CAP(write)}
+              }
+            }
+          end
+
+          def handle_event("delete", _params, socket), do: {:noreply, socket}
+        end
+      end
+    end
+
+    test "raises when using unknown ~CAP capability" do
+      assert_raise ArgumentError, ~r/unknown capability "delete"/, fn ->
+        defmodule TestComponent6 do
+          @moduledoc false
+          use AllocatorOneWeb, :live_component
+
+          @impl true
+          def authorize do
+            %{
+              event_context: %{
+                default: fn _socket, _params -> %{} end
+              },
+              event_mappings: %{
+                "view" => %{default: ~CAP(delete)}
+              }
+            }
+          end
+
+          def handle_event("view", _params, socket), do: {:noreply, socket}
         end
       end
     end

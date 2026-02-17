@@ -14,17 +14,17 @@ defmodule AllocatorOneWeb.Authorization.LiveView do
           },
           live_action_mappings: %{
             # in case live_action is not defined you can use `nil` as key
-            nil: %{default: [:read]},
-            index: %{default: [:read]},
-            show: %{item: [:read]},
-            edit: %{item: [:write]}
+            nil: %{default: ~CAP(read)},
+            index: %{default: ~CAP(read)},
+            show: %{item: ~CAP(read)},
+            edit: %{item: ~CAP(write)}
           },
           event_context: %{
             default: &default_event_context/2,
             item: &item_event_context/2
           },
           event_mappings: %{
-            "delete" => %{item: [:write]}
+            "delete" => %{item: ~CAP(write)}
           },
           info_context: %{
             default: &info_context/2
@@ -53,7 +53,7 @@ defmodule AllocatorOneWeb.Authorization.LiveView do
         Repo.reload!(socket.assigns.item)
       end
 
-      defp info_mapping({:item_updated, _item}), do: %{default: [:read]}
+      defp info_mapping({:item_updated, _item}), do: %{default: ~CAP(read)}
       defp info_mapping(_), do: :skip
 
   ## Options
@@ -81,14 +81,14 @@ defmodule AllocatorOneWeb.Authorization.LiveView do
 
   For `live_action_mappings` and `event_mappings`:
 
-  - `%{context_key: [:capability, ...]}` - Map of context keys to required capabilities.
+  - `%{context_key: ~CAP(capability ...)}` - Map of context keys to required capabilities.
     - Each context key must have a corresponding function in the context map.
     - All listed capabilities must be present for authorization to succeed.
   - `:skip` - Allow without authorization.
 
   For `info_mapping`:
 
-  - `%{context_key: [:capability, ...]}` - Map of context keys to required capabilities.
+  - `%{context_key: ~CAP(capability ...)}` - Map of context keys to required capabilities.
   - `:skip` - Allow the message through without authorization.
 
   ## Examples
@@ -96,21 +96,21 @@ defmodule AllocatorOneWeb.Authorization.LiveView do
   Simple capability check using default context:
 
       live_action_mappings: %{
-        index: %{default: [:read]},
-        new: %{default: [:write]}
+        index: %{default: ~CAP(read)},
+        new: %{default: ~CAP(write)}
       }
 
   Resource-based check using item context:
 
       live_action_mappings: %{
-        show: %{item: [:read]},
-        edit: %{item: [:write]}
+        show: %{item: ~CAP(read)},
+        edit: %{item: ~CAP(write)}
       }
 
   Multiple context checks:
 
       event_mappings: %{
-        "save" => %{default: [:write], item: [:write]}
+        "save" => %{default: ~CAP(write), item: ~CAP(write)}
       }
 
   ## Data Freshness

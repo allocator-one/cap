@@ -4,6 +4,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
   # Keep it synchronous to avoid leaking adapter state across async tests.
   use AllocatorOneWeb.ConnCase, async: false
 
+  import AllocatorOne.Authorization.Capabilities, only: [sigil_CAP: 2]
   import Mox
 
   alias AllocatorOne.Authorization.Capabilities.Mock, as: CapabilitiesMock
@@ -68,8 +69,8 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
           },
           redirect_path: "/",
           action_mappings: %{
-            index: %{default: [:read]},
-            create: %{default: [:write]}
+            index: %{default: ~CAP(read)},
+            create: %{default: ~CAP(write)}
           }
         }
       end
@@ -77,7 +78,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
 
     test "allows access when user has required capabilities", %{conn: conn} do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read]
+        ~CAP(read)
       end)
 
       conn = build_conn_with_controller(conn, SimpleActionController, :index, current_user: %{id: "user-1"})
@@ -89,7 +90,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
 
     test "denies access when user lacks required capabilities", %{conn: conn} do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read]
+        ~CAP(read)
       end)
 
       conn = build_conn_with_controller(conn, SimpleActionController, :create, current_user: %{id: "user-1"})
@@ -126,11 +127,11 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       To fix this, add a mapping in your authorize/0 callback:
 
           action_mappings: %{
-            update: %{example: [:write]}, # Check `example` context
+            update: %{example: ~CAP(write)}, # Check `example` context
             # or
-            update: %{other: [:write]},   # Check `other` context
+            update: %{other: ~CAP(write)},   # Check `other` context
             # or
-            update: :skip                 # To skip authorization
+            update: :skip                    # To skip authorization
           }
       """
 
@@ -152,7 +153,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
           },
           redirect_path: "/",
           action_mappings: %{
-            index: %{default: [:read]},
+            index: %{default: ~CAP(read)},
             health: :skip
           }
         }
@@ -182,8 +183,8 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
           },
           redirect_path: "/",
           action_mappings: %{
-            show: %{resource: [:read]},
-            update: %{resource: [:write]}
+            show: %{resource: ~CAP(read)},
+            update: %{resource: ~CAP(write)}
           }
         }
       end
@@ -195,7 +196,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
 
     test "fetches resource and allows access when user has required capabilities", %{conn: conn} do
       expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{owner_id: "user-123"}, _user ->
-        [:read]
+        ~CAP(read)
       end)
 
       conn =
@@ -212,7 +213,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
 
     test "fetches resource and denies access when user lacks required capabilities", %{conn: conn} do
       expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{}, _user ->
-        [:read]
+        ~CAP(read)
       end)
 
       conn =
@@ -239,14 +240,14 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
             default: fn _action, conn, _params -> %{user: conn.assigns[:current_user]} end
           },
           redirect_path: "/custom/redirect",
-          action_mappings: %{index: %{default: [:write]}}
+          action_mappings: %{index: %{default: ~CAP(write)}}
         }
       end
     end
 
     test "uses custom redirect_path when provided", %{conn: conn} do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read]
+        ~CAP(read)
       end)
 
       conn = build_conn_with_controller(conn, CustomRedirectController, :index, current_user: %{id: "user-1"})
@@ -269,14 +270,14 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
           context: %{
             default: fn _action, conn, _params -> %{user: conn.assigns[:current_user]} end
           },
-          action_mappings: %{index: %{default: [:write]}}
+          action_mappings: %{index: %{default: ~CAP(write)}}
         }
       end
     end
 
     test "returns 404 Not Found when no redirect_path", %{conn: conn} do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read]
+        ~CAP(read)
       end)
 
       conn = build_conn_with_controller(conn, NoRedirectController, :index, current_user: %{id: "user-1"})
@@ -299,7 +300,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
           context: %{
             thing: &fetch_thing/3
           },
-          action_mappings: %{show: %{thing: [:read]}}
+          action_mappings: %{show: %{thing: ~CAP(read)}}
         }
       end
 
@@ -310,7 +311,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
 
     test "assigns all keys from context return map to conn", %{conn: conn} do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read]
+        ~CAP(read)
       end)
 
       conn =
@@ -341,11 +342,11 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
           },
           redirect_path: "/unauthorized",
           action_mappings: %{
-            index: %{default: [:read]},
-            create: %{default: [:write]},
-            show: %{item: [:read]},
-            update: %{item: [:write]},
-            delete: %{item: [:write]}
+            index: %{default: ~CAP(read)},
+            create: %{default: ~CAP(write)},
+            show: %{item: ~CAP(read)},
+            update: %{item: ~CAP(write)},
+            delete: %{item: ~CAP(write)}
           }
         }
       end
@@ -355,7 +356,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
 
     test "regular user can view index", %{conn: conn} do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read]
+        ~CAP(read)
       end)
 
       conn =
@@ -368,7 +369,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
 
     test "regular user cannot create new items", %{conn: conn} do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read]
+        ~CAP(read)
       end)
 
       conn =
@@ -383,7 +384,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
 
     test "owner can view their item", %{conn: conn} do
       expect(CapabilitiesMock, :get_user_capabilities, fn %{owner_id: "owner-1"}, _user ->
-        [:read, :write]
+        ~CAP(read write)
       end)
 
       conn =
@@ -399,7 +400,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
 
     test "owner can update their item", %{conn: conn} do
       expect(CapabilitiesMock, :get_user_capabilities, fn %{owner_id: "owner-1"}, _user ->
-        [:read, :write]
+        ~CAP(read write)
       end)
 
       conn =
@@ -414,7 +415,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
 
     test "non-owner cannot update item", %{conn: conn} do
       expect(CapabilitiesMock, :get_user_capabilities, fn %{owner_id: "owner-1"}, _user ->
-        [:read]
+        ~CAP(read)
       end)
 
       conn =
@@ -433,7 +434,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
 
     test "non-owner cannot delete item", %{conn: conn} do
       expect(CapabilitiesMock, :get_user_capabilities, fn %{owner_id: "owner-1"}, _user ->
-        [:read]
+        ~CAP(read)
       end)
 
       conn =
@@ -451,7 +452,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
 
     test "user with all capabilities can do everything", %{conn: conn} do
       expect(CapabilitiesMock, :get_user_capabilities, fn %{owner_id: "owner-1"}, _user ->
-        [:read, :write]
+        ~CAP(read write)
       end)
 
       conn =
@@ -466,18 +467,6 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
   end
 
   describe "config validation errors" do
-    defmodule MissingContextController do
-      use AllocatorOneWeb, :controller
-
-      @impl true
-      def authorize do
-        %{
-          # context: missing!
-          action_mappings: %{index: %{default: [:read]}}
-        }
-      end
-    end
-
     defmodule MissingActionMappingsController do
       use AllocatorOneWeb, :controller
 
@@ -504,34 +493,6 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       end
     end
 
-    test "raises error when context is missing", %{conn: conn} do
-      conn = build_conn_with_controller(conn, MissingContextController, :index, current_user: %{id: "user-1"})
-
-      expected_error = """
-      Missing required authorization config keys :context in AllocatorOneWeb.Authorization.ControllerPlugTest.MissingContextController.
-
-      Your authorize/0 callback must return a map with these required keys:
-
-          def authorize do
-            %{
-              context: %{                    # Required: map of context functions
-                default: fn action, conn, params -> ... end
-              },
-              action_mappings: %{            # Required: action -> capability map
-                index: %{example: [:read]},  # Check `example` context
-                show: %{other: [:read]},     # Check `other` context
-                create: :skip                # Skip authorization
-              },
-              redirect_path: ~p"/"           # Optional: path to redirect on access denial
-            }
-          end
-      """
-
-      assert_raise ArgumentError, expected_error, fn ->
-        ControllerPlug.call(conn, [])
-      end
-    end
-
     test "raises error when action_mappings is missing", %{conn: conn} do
       conn = build_conn_with_controller(conn, MissingActionMappingsController, :index, current_user: %{id: "user-1"})
 
@@ -546,9 +507,9 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
                 default: fn action, conn, params -> ... end
               },
               action_mappings: %{            # Required: action -> capability map
-                index: %{example: [:read]},  # Check `example` context
-                show: %{other: [:read]},     # Check `other` context
-                create: :skip                # Skip authorization
+                index: %{example: ~CAP(read)},  # Check `example` context
+                show: %{other: ~CAP(read)},     # Check `other` context
+                create: :skip                   # Skip authorization
               },
               redirect_path: ~p"/"           # Optional: path to redirect on access denial
             }
@@ -574,9 +535,9 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
                 default: fn action, conn, params -> ... end
               },
               action_mappings: %{            # Required: action -> capability map
-                index: %{example: [:read]},  # Check `example` context
-                show: %{other: [:read]},     # Check `other` context
-                create: :skip                # Skip authorization
+                index: %{example: ~CAP(read)},  # Check `example` context
+                show: %{other: ~CAP(read)},     # Check `other` context
+                create: :skip                   # Skip authorization
               },
               redirect_path: ~p"/"           # Optional: path to redirect on access denial
             }
@@ -616,6 +577,121 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
           @impl true
           def authorize do
             %{}
+          end
+
+          def index(conn, _params), do: conn
+        end
+      end
+    end
+
+    test "raises when using unknown ~CAP capability" do
+      assert_raise ArgumentError, ~r/unknown capability "delete"/, fn ->
+        defmodule TestController2 do
+          @moduledoc false
+          use AllocatorOneWeb, :controller
+
+          @impl true
+          def authorize do
+            %{
+              context: %{
+                default: fn _action, _conn, _params -> %{} end
+              },
+              action_mappings: %{
+                index: %{default: ~CAP(delete)}
+              }
+            }
+          end
+
+          def index(conn, _params), do: conn
+        end
+      end
+    end
+
+    test "raises when action_mappings contains a bare capability" do
+      msg =
+        ~r/Invalid bare capability :read in context :default of :index in AllocatorOneWeb.Authorization.ControllerPlugTest.TestController3/
+
+      assert_raise ArgumentError, msg, fn ->
+        defmodule TestController3 do
+          @moduledoc false
+          use AllocatorOneWeb, :controller
+
+          @impl true
+          def authorize do
+            %{
+              context: %{
+                default: fn _action, _conn, _params -> %{} end
+              },
+              action_mappings: %{
+                index: %{default: [:read]}
+              }
+            }
+          end
+
+          def index(conn, _params), do: conn
+        end
+      end
+    end
+
+    test "raises when action_mappings references undefined context key" do
+      expected_error = """
+      Missing context function for :resource in :context in AllocatorOneWeb.Authorization.ControllerPlugTest.TestController4.
+
+      To fix this, add :resource in the :context authorize/0 callback:
+
+        context: %{
+          resource: &my_context_function/3
+        }
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        defmodule TestController4 do
+          @moduledoc false
+          use AllocatorOneWeb, :controller
+
+          @impl true
+          def authorize do
+            %{
+              context: %{
+                default: fn _action, _conn, _params -> %{} end
+              },
+              action_mappings: %{
+                show: %{resource: ~CAP(read)}
+              }
+            }
+          end
+
+          def show(conn, _params), do: conn
+        end
+      end
+    end
+
+    test "validates context must be a map for controllers" do
+      expected_error = """
+      Missing or invalid :context in AllocatorOneWeb.Authorization.ControllerPlugTest.TestController5.
+
+      :context must be a map of context functions when :action_mappings is present.
+
+      To fix this, add :context in your authorize/0 callback:
+
+          context: %{
+            default: &my_context_function/3
+          }
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        defmodule TestController5 do
+          @moduledoc false
+          use AllocatorOneWeb, :controller
+
+          @impl true
+          def authorize do
+            %{
+              context: :not_a_map,
+              action_mappings: %{
+                index: %{default: ~CAP(read)}
+              }
+            }
           end
 
           def index(conn, _params), do: conn

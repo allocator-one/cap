@@ -110,11 +110,11 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
     To fix this, add a mapping in your authorize/0 callback:
 
         action_mappings: %{
-          #{action}: %{example: [:write]}, # Check `example` context
+          #{action}: %{example: ~CAP(write)}, # Check `example` context
           # or
-          #{action}: %{other: [:write]},   # Check `other` context
+          #{action}: %{other: ~CAP(write)},   # Check `other` context
           # or
-          #{action}: :skip                 # To skip authorization
+          #{action}: :skip                    # To skip authorization
         }
     """
   end
@@ -133,9 +133,9 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
               default: fn action, conn, params -> ... end
             },
             action_mappings: %{            # Required: action -> capability map
-              index: %{example: [:read]},  # Check `example` context
-              show: %{other: [:read]},     # Check `other` context
-              create: :skip                # Skip authorization
+              index: %{example: ~CAP(read)},  # Check `example` context
+              show: %{other: ~CAP(read)},     # Check `other` context
+              create: :skip                   # Skip authorization
             },
             redirect_path: ~p"/"           # Optional: path to redirect on access denial
           }

@@ -2,6 +2,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
   @moduledoc false
   use AllocatorOne.DataCase, async: false
 
+  import AllocatorOne.Authorization.Capabilities, only: [sigil_CAP: 2]
   import Mox
 
   alias AllocatorOne.Authorization.Capabilities.Mock, as: CapabilitiesMock
@@ -107,7 +108,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
             default: fn _socket, _live_action, _params -> %{} end
           },
           live_action_mappings: %{
-            index: %{default: [:read_items]}
+            index: %{default: ~CAP(read_items)}
           }
         }
       end
@@ -115,7 +116,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "attaches handle_params hook when live_action_mappings is present" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket = build_socket(current_user: %{id: "user-1"}, live_action: :index)
@@ -142,8 +143,8 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
             default: fn _socket, _live_action, _params -> %{} end
           },
           live_action_mappings: %{
-            index: %{default: [:read_items]},
-            new: %{default: [:write_items]}
+            index: %{default: ~CAP(read_items)},
+            new: %{default: ~CAP(write_items)}
           }
         }
       end
@@ -151,7 +152,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "allows access when user has required capabilities" do
       expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -165,7 +166,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "denies access when user lacks required capabilities" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -207,7 +208,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       To fix this, add a mapping in your authorize/0 callback:
 
           live_action_mappings: %{
-            edit: %{default: [:required_capability]},     # Capability check
+            edit: %{default: ~CAP(required_capability)},  # Capability check
             edit: :skip                                   # To skip authorization
           }
       """
@@ -228,7 +229,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
             default: fn _socket, _live_action, _params -> %{} end
           },
           live_action_mappings: %{
-            index: %{default: [:read_items]},
+            index: %{default: ~CAP(read_items)},
             admin: :skip
           }
         }
@@ -261,8 +262,8 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
             resource: &live_action_context/3
           },
           live_action_mappings: %{
-            show: %{resource: [:read_items]},
-            edit: %{resource: [:write_items]}
+            show: %{resource: ~CAP(read_items)},
+            edit: %{resource: ~CAP(write_items)}
           }
         }
       end
@@ -274,7 +275,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "assigns context value to socket when authorized" do
       expect(CapabilitiesMock, :get_user_capabilities, 2, fn %TestResource{id: _id}, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -295,7 +296,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "denies access when user lacks capabilities for resource" do
       expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{}, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -321,8 +322,8 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
             default: fn _socket, _params -> %{} end
           },
           event_mappings: %{
-            "create" => %{default: [:write_items]},
-            "view" => %{default: [:read_items]}
+            "create" => %{default: ~CAP(write_items)},
+            "view" => %{default: ~CAP(read_items)}
           }
         }
       end
@@ -330,7 +331,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "allows event when user has required capabilities" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -345,7 +346,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "denies event when user lacks required capabilities" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -375,7 +376,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       To fix this, add a mapping in your authorize/0 callback:
 
           event_mappings: %{
-            "update" => %{default: [:required_capability]},      # Capability check
+            "update" => %{default: ~CAP(required_capability)},   # Capability check
             # or
             "update" => :skip                                    # To skip authorization
           }
@@ -397,7 +398,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
             default: fn _socket, _params -> %{} end
           },
           event_mappings: %{
-            "create" => %{default: [:write_items]},
+            "create" => %{default: ~CAP(write_items)},
             "debug" => :skip
           }
         }
@@ -429,7 +430,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
             resource: &event_context/2
           },
           event_mappings: %{
-            "delete" => %{resource: [:write_items]}
+            "delete" => %{resource: ~CAP(write_items)}
           }
         }
       end
@@ -441,7 +442,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "passes context to capabilities check" do
       expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{owner_id: "user-123"}, _user ->
-        [:write_items]
+        ~CAP(write_items)
       end)
 
       socket =
@@ -456,7 +457,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "denies event when user lacks capabilities for resource" do
       expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{}, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -483,7 +484,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
             default: fn _socket, _live_action, _params -> %{} end
           },
           live_action_mappings: %{
-            index: %{default: [:write_items]}
+            index: %{default: ~CAP(write_items)}
           }
         }
       end
@@ -491,7 +492,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "uses custom redirect_path when provided" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -517,7 +518,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
             default: fn _socket, _live_action, _params -> %{} end
           },
           live_action_mappings: %{
-            index: %{default: [:write_items]}
+            index: %{default: ~CAP(write_items)}
           }
         }
       end
@@ -525,7 +526,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "uses zero-arity function redirect_path when provided" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -551,7 +552,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
             my_thing: &live_action_context/3
           },
           live_action_mappings: %{
-            show: %{my_thing: [:read_items]}
+            show: %{my_thing: ~CAP(read_items)}
           }
         }
       end
@@ -563,7 +564,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "assigns context value to socket" do
       expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -601,8 +602,8 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
           },
           live_action_mappings: %{
             edit: %{
-              resource: [:write_items],
-              organization: [:manage_organization]
+              resource: ~CAP(write_items),
+              organization: ~CAP(manage_organization)
             }
           }
         }
@@ -620,8 +621,8 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
     test "allows access when user has all required capabilities across all contexts" do
       expect(CapabilitiesMock, :get_user_capabilities, 4, fn context, _user ->
         case context do
-          %TestResource{} -> [:write_items]
-          %{name: "Test Org"} -> [:manage_organization]
+          %TestResource{} -> ~CAP(write_items)
+          %{name: "Test Org"} -> ~CAP(manage_organization)
         end
       end)
 
@@ -645,15 +646,15 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       assert updated_socket.assigns[:organization].id == "org-1"
 
       assert %{resource: resource_caps, organization: org_caps} = updated_socket.assigns[:current_capabilities]
-      assert resource_caps == [:write_items]
-      assert org_caps == [:manage_organization]
+      assert resource_caps == ~CAP(write_items)
+      assert org_caps == ~CAP(manage_organization)
     end
 
     test "denies access when user lacks required capabilities in one context" do
       expect(CapabilitiesMock, :get_user_capabilities, 2, fn context, _user ->
         case context do
-          %TestResource{} -> [:write_items]
-          %{name: "Test Org"} -> [:read_organization]
+          %TestResource{} -> ~CAP(write_items)
+          %{name: "Test Org"} -> ~CAP(read_organization)
         end
       end)
 
@@ -700,17 +701,17 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
             item: &live_action_context/3
           },
           live_action_mappings: %{
-            index: %{item: [:read_items]},
-            new: %{item: [:write_items]},
-            show: %{item: [:read_items]},
-            edit: %{item: [:write_items]}
+            index: %{item: ~CAP(read_items)},
+            new: %{item: ~CAP(write_items)},
+            show: %{item: ~CAP(read_items)},
+            edit: %{item: ~CAP(write_items)}
           },
           event_context: %{
             item: &event_context/2
           },
           event_mappings: %{
-            "delete" => %{item: [:write_items]},
-            "archive" => %{item: [:write_items]}
+            "delete" => %{item: ~CAP(write_items)},
+            "archive" => %{item: ~CAP(write_items)}
           }
         }
       end
@@ -728,7 +729,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "regular user can view index" do
       expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -742,7 +743,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "regular user cannot create new items" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -757,7 +758,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "owner can view their item" do
       expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
-        [:read_items, :write_items]
+        ~CAP(read_items write_items)
       end)
 
       socket =
@@ -775,7 +776,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "owner can delete their item" do
       expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
-        [:read_items, :write_items]
+        ~CAP(read_items write_items)
       end)
 
       socket =
@@ -789,7 +790,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "non-owner cannot delete item" do
       expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -804,7 +805,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "admin can do everything" do
       expect(CapabilitiesMock, :get_user_capabilities, 3, fn _context, _user ->
-        [:read_items, :write_items, :platform_admin]
+        ~CAP(read_items write_items platform_admin)
       end)
 
       socket =
@@ -835,14 +836,14 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
         }
       end
 
-      defp info_mapping({:read_notification, _data}), do: %{default: [:read_items]}
-      defp info_mapping({:write_notification, _data}), do: %{default: [:write_items]}
+      defp info_mapping({:read_notification, _data}), do: %{default: ~CAP(read_items)}
+      defp info_mapping({:write_notification, _data}), do: %{default: ~CAP(write_items)}
       defp info_mapping(:skip_me), do: :skip
     end
 
     test "allows message when user has required capabilities" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -856,7 +857,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "denies message when user lacks required capabilities" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -917,14 +918,14 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       defp info_context(_socket, {_action, resource}), do: resource
       defp info_context(_socket, _msg), do: %{}
 
-      defp info_mapping({:resource_updated, _resource}), do: %{resource: [:read_items]}
-      defp info_mapping({:resource_deleted, _resource}), do: %{resource: [:write_items]}
+      defp info_mapping({:resource_updated, _resource}), do: %{resource: ~CAP(read_items)}
+      defp info_mapping({:resource_deleted, _resource}), do: %{resource: ~CAP(write_items)}
       defp info_mapping(:skip_notification), do: :skip
     end
 
     test "allows message when user has capabilities for resource" do
       expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{owner_id: "user-123"}, _user ->
-        [:read_items, :write_items]
+        ~CAP(read_items write_items)
       end)
 
       socket =
@@ -940,7 +941,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "denies message when user lacks capabilities for resource" do
       expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{}, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -957,7 +958,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "admin can access any resource" do
       expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{}, _user ->
-        [:read_items, :write_items, :platform_admin]
+        ~CAP(read_items write_items platform_admin)
       end)
 
       socket =
@@ -988,7 +989,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end
 
       # Intentionally no catch-all clause
-      defp info_mapping({:known_message, _data}), do: %{default: [:read_items]}
+      defp info_mapping({:known_message, _data}), do: %{default: ~CAP(read_items)}
     end
 
     test "raises helpful error when no clause matches message" do
@@ -1007,7 +1008,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       To fix this, add a matching clause in your info_mapping/1 function:
 
           defp info_mapping({:unknown_message, %{id: 1}}) do
-            [:required_capability]                       # List of required capabilities
+            %{default: ~CAP(required_capability)}        # Context with required capabilities
             # or
             :skip                                        # To skip authorization
           end
@@ -1043,7 +1044,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
         inner_helper(value)
       end
 
-      defp inner_helper(:ok), do: %{default: [:read_items]}
+      defp inner_helper(:ok), do: %{default: ~CAP(read_items)}
     end
 
     test "reraises FunctionClauseError from inner function calls" do
@@ -1072,7 +1073,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
             default: fn _socket, _live_action, _params -> %{} end
           },
           live_action_mappings: %{
-            index: %{default: [:read_items]}
+            index: %{default: ~CAP(read_items)}
           }
           # No info_mapping configured
         }
@@ -1081,7 +1082,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "continues without authorization when info_mapping is not configured" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -1111,12 +1112,12 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
         }
       end
 
-      defp info_mapping({:write_action, _}), do: %{default: [:write_items]}
+      defp info_mapping({:write_action, _}), do: %{default: ~CAP(write_items)}
     end
 
     test "uses custom redirect_path when message is denied" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -1147,27 +1148,27 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end
 
       # Atom message
-      defp info_mapping(:simple_atom), do: %{default: [:read_items]}
+      defp info_mapping(:simple_atom), do: %{default: ~CAP(read_items)}
 
       # Two-element tuple
-      defp info_mapping({:two_tuple, _data}), do: %{default: [:read_items]}
+      defp info_mapping({:two_tuple, _data}), do: %{default: ~CAP(read_items)}
 
       # Three-element tuple
-      defp info_mapping({:three_tuple, _a, _b}), do: %{default: [:read_items]}
+      defp info_mapping({:three_tuple, _a, _b}), do: %{default: ~CAP(read_items)}
 
       # Map message
-      defp info_mapping(%{type: :map_message}), do: %{default: [:read_items]}
+      defp info_mapping(%{type: :map_message}), do: %{default: ~CAP(read_items)}
 
       # Struct message
-      defp info_mapping(%TestResource{}), do: %{default: [:read_items]}
+      defp info_mapping(%TestResource{}), do: %{default: ~CAP(read_items)}
 
       # PubSub-style broadcast
-      defp info_mapping(%Broadcast{event: _}), do: %{default: [:read_items]}
+      defp info_mapping(%Broadcast{event: _}), do: %{default: ~CAP(read_items)}
     end
 
     test "handles atom messages" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -1181,7 +1182,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "handles two-element tuple messages" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -1195,7 +1196,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "handles three-element tuple messages" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -1209,7 +1210,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "handles map messages" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -1223,7 +1224,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "handles struct messages" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -1237,7 +1238,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "handles Phoenix.Socket.Broadcast messages" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -1264,14 +1265,14 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
             item: &live_action_context/3
           },
           live_action_mappings: %{
-            index: %{item: [:read_items]},
-            show: %{item: [:read_items]}
+            index: %{item: ~CAP(read_items)},
+            show: %{item: ~CAP(read_items)}
           },
           event_context: %{
             item: &event_context/2
           },
           event_mappings: %{
-            "delete" => %{item: [:write_items]}
+            "delete" => %{item: ~CAP(write_items)}
           },
           info_context: %{
             item: &info_context/2
@@ -1293,15 +1294,15 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       defp info_context(_socket, {_action, item}), do: item
       defp info_context(_socket, _msg), do: %{}
 
-      defp info_mapping({:item_updated, _item}), do: %{item: [:read_items]}
-      defp info_mapping({:item_deleted, _item}), do: %{item: [:write_items]}
+      defp info_mapping({:item_updated, _item}), do: %{item: ~CAP(read_items)}
+      defp info_mapping({:item_deleted, _item}), do: %{item: ~CAP(write_items)}
       defp info_mapping(:broadcast_notification), do: :skip
       defp info_mapping(_), do: :skip
     end
 
     test "owner receives item_updated message" do
       expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
-        [:read_items, :write_items]
+        ~CAP(read_items write_items)
       end)
 
       socket =
@@ -1317,7 +1318,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "non-owner is denied item_deleted message and redirected" do
       expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -1333,7 +1334,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "admin receives any message" do
       expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
-        [:read_items, :write_items, :platform_admin]
+        ~CAP(read_items write_items platform_admin)
       end)
 
       socket =
@@ -1349,7 +1350,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "broadcast notifications are skipped for all users" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -1363,7 +1364,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "unknown messages fall through to catch-all skip" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -1388,7 +1389,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
             default: fn _socket, _live_action, _params -> %{} end
           },
           live_action_mappings: %{
-            index: %{default: [:read_items]}
+            index: %{default: ~CAP(read_items)}
           }
         }
       end
@@ -1396,7 +1397,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "assigns current_capabilities when authorized" do
       expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
-        [:read_items, :write_items, :platform_admin]
+        ~CAP(read_items write_items platform_admin)
       end)
 
       socket =
@@ -1406,11 +1407,15 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
       {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
 
-      assert socket.assigns[:current_capabilities] == %{default: [:read_items, :write_items, :platform_admin]}
+      assert socket.assigns[:current_capabilities] == %{
+               default: ~CAP(read_items write_items platform_admin)
+             }
 
       {:cont, updated_socket} = simulate_handle_params(socket, %{})
 
-      assert updated_socket.assigns[:current_capabilities] == %{default: [:read_items, :write_items, :platform_admin]}
+      assert updated_socket.assigns[:current_capabilities] == %{
+               default: ~CAP(read_items write_items platform_admin)
+             }
     end
   end
 
@@ -1426,8 +1431,8 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
             default: fn _socket, _live_action, _params -> %{} end
           },
           live_action_mappings: %{
-            nil => %{default: [:read_items]},
-            index: %{default: [:read_items]}
+            nil => %{default: ~CAP(read_items)},
+            index: %{default: ~CAP(read_items)}
           }
         }
       end
@@ -1435,7 +1440,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "authorizes when live_action is nil and mapping exists" do
       expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
-        [:read_items]
+        ~CAP(read_items)
       end)
 
       socket =
@@ -1473,7 +1478,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
             default: fn _socket, _live_action, _params -> %{} end
           },
           live_action_mappings: %{
-            index: %{default: [:read_items]}
+            index: %{default: ~CAP(read_items)}
           }
         }
       end
@@ -1493,7 +1498,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       To fix this, add a mapping in your authorize/0 callback:
 
           live_action_mappings: %{
-            nil: %{default: [:required_capability]},     # Capability check
+            nil: %{default: ~CAP(required_capability)},  # Capability check
             nil: :skip                                   # To skip authorization
           }
       """
@@ -1619,7 +1624,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
             }
           end
 
-          defp info_mapping(_msg), do: %{default: [:read]}
+          defp info_mapping(_msg), do: %{default: ~CAP(read)}
 
           def handle_info(_msg, socket), do: {:noreply, socket}
         end
@@ -1649,7 +1654,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
             %{
               redirect_path: "/",
               live_action_mappings: %{
-                index: %{default: [:read]}
+                index: %{default: ~CAP(read)}
               }
             }
           end
@@ -1680,7 +1685,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
             %{
               redirect_path: "/",
               event_mappings: %{
-                "create" => %{default: [:write]}
+                "create" => %{default: ~CAP(write)}
               }
             }
           end
@@ -1712,7 +1717,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
               redirect_path: "/",
               event_context: :not_a_map,
               event_mappings: %{
-                "create" => %{default: [:write]}
+                "create" => %{default: ~CAP(write)}
               }
             }
           end
@@ -1770,7 +1775,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
                 default: fn _socket, _live_action, _params -> %{} end
               },
               live_action_mappings: %{
-                index: %{default: [:read_items]}
+                index: %{default: ~CAP(read_items)}
               }
             }
           end
@@ -1780,7 +1785,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "validates redirect_path value type" do
       expected_error = """
-      Unsupported redirect_path value #Function<0.62854698/1 in AllocatorOneWeb.Authorization.LiveViewHooksTest.TestView10.authorize/0> in AllocatorOneWeb.Authorization.LiveViewHooksTest.TestView10.
+      Unsupported redirect_path value in AllocatorOneWeb.Authorization.LiveViewHooksTest.TestView10.
 
       redirect_path must be a string, a 0-arity function, or a 2-arity function (receives socket/conn and params).
       """
@@ -1798,7 +1803,143 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
                 default: fn _socket, _live_action, _params -> %{} end
               },
               live_action_mappings: %{
-                index: %{default: [:write_items]}
+                index: %{default: ~CAP(write_items)}
+              }
+            }
+          end
+        end
+      end
+    end
+
+    test "raises when live_action_mappings contains a bare capability" do
+      msg =
+        ~r/Invalid bare capability :read_items in context :default of :index in AllocatorOneWeb.Authorization.LiveViewHooksTest.TestView12/
+
+      assert_raise ArgumentError, msg, fn ->
+        defmodule TestView12 do
+          @moduledoc false
+          use AllocatorOneWeb, :live_view
+
+          @impl true
+          def authorize do
+            %{
+              redirect_path: "/",
+              live_action_context: %{
+                default: fn _socket, _live_action, _params -> %{} end
+              },
+              live_action_mappings: %{
+                index: %{default: [:read_items]}
+              }
+            }
+          end
+        end
+      end
+    end
+
+    test "raises when event_mappings contains a bare capability" do
+      msg =
+        ~r/Invalid bare capability :write_items in context :default of "create" in AllocatorOneWeb.Authorization.LiveViewHooksTest.TestView13/
+
+      assert_raise ArgumentError, msg, fn ->
+        defmodule TestView13 do
+          @moduledoc false
+          use AllocatorOneWeb, :live_view
+
+          @impl true
+          def authorize do
+            %{
+              redirect_path: "/",
+              event_context: %{
+                default: fn _socket, _params -> %{} end
+              },
+              event_mappings: %{
+                "create" => %{default: [:write_items]}
+              }
+            }
+          end
+        end
+      end
+    end
+
+    test "raises when live_action_mappings references undefined context key" do
+      expected_error = """
+      Missing context function for :resource in :live_action_context in AllocatorOneWeb.Authorization.LiveViewHooksTest.TestView14.
+
+      To fix this, add :resource in the :live_action_context authorize/0 callback:
+
+        live_action_context: %{
+          resource: &my_context_function/3
+        }
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        defmodule TestView14 do
+          @moduledoc false
+          use AllocatorOneWeb, :live_view
+
+          @impl true
+          def authorize do
+            %{
+              redirect_path: "/",
+              live_action_context: %{
+                default: fn _socket, _live_action, _params -> %{} end
+              },
+              live_action_mappings: %{
+                index: %{resource: ~CAP(read_items)}
+              }
+            }
+          end
+        end
+      end
+    end
+
+    test "raises when event_mappings references undefined context key" do
+      expected_error = """
+      Missing context function for :resource in :event_context in AllocatorOneWeb.Authorization.LiveViewHooksTest.TestView15.
+
+      To fix this, add :resource in the :event_context authorize/0 callback:
+
+        event_context: %{
+          resource: &my_context_function/2
+        }
+      """
+
+      assert_raise ArgumentError, expected_error, fn ->
+        defmodule TestView15 do
+          @moduledoc false
+          use AllocatorOneWeb, :live_view
+
+          @impl true
+          def authorize do
+            %{
+              redirect_path: "/",
+              event_context: %{
+                default: fn _socket, _params -> %{} end
+              },
+              event_mappings: %{
+                "create" => %{resource: ~CAP(write_items)}
+              }
+            }
+          end
+        end
+      end
+    end
+
+    test "raises when using unknown ~CAP capability" do
+      assert_raise ArgumentError, ~r/unknown capability "delete"/, fn ->
+        defmodule TestView16 do
+          @moduledoc false
+          use AllocatorOneWeb, :live_view
+
+          @impl true
+          def authorize do
+            %{
+              redirect_path: "/",
+              live_action_context: %{
+                default: fn _socket, _live_action, _params -> %{} end
+              },
+              live_action_mappings: %{
+                index: %{default: ~CAP(delete)}
               }
             }
           end

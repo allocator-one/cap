@@ -9,6 +9,8 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
   Use private functions with `Module.concat` for any application module references.
   """
 
+  alias AllocatorOne.Authorization.Capabilities.Capability
+
   def __on_definition__(env, _kind, :handle_event, args, _guards, _body) do
     if Module.defines?(env.module, {:authorize, 0}) do
       case List.first(args) do
@@ -53,7 +55,7 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
       To fix this, add a mapping in your authorize/0 callback:
 
           event_mappings: %{
-            "#{event_name}" => %{default: [:required_capability]},      # Capability check
+            "#{event_name}" => %{default: ~CAP(required_capability)},   # Capability check
             # or
             "#{event_name}" => :skip                                    # To skip authorization
           }
@@ -105,12 +107,16 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
           To fix this, add a mapping in your authorize/0 callback:
 
               action_mappings: %{
-                #{Atom.to_string(action)}: %{default: [:required_capability]},     # Capability check
+                #{Atom.to_string(action)}: %{default: ~CAP(required_capability)},  # Capability check
                 #{Atom.to_string(action)}: :skip                                   # To skip authorization
               }
           """
         end
       end
+
+      validate_paired_keys!(authz_config, env.module, [
+        {:action_mappings, :context}
+      ])
 
       :ok
     else
@@ -154,7 +160,7 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
           To fix this, add a mapping in your authorize/0 callback:
 
               live_action_mappings: %{
-                #{Atom.to_string(action)}: %{default: [:required_capability]},     # Capability check
+                #{Atom.to_string(action)}: %{default: ~CAP(required_capability)},  # Capability check
                 #{Atom.to_string(action)}: :skip                                   # To skip authorization
               }
           """
@@ -209,9 +215,9 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
       {:ok, value} when is_binary(value) or is_function(value, 0) or is_function(value, 2) ->
         :ok
 
-      {:ok, value} ->
+      {:ok, _value} ->
         raise ArgumentError, """
-        Unsupported redirect_path value #{inspect(value)} in #{inspect(module)}.
+        Unsupported redirect_path value in #{inspect(module)}.
 
         redirect_path must be a string, a 0-arity function, or a 2-arity function (receives socket/conn and params).
         """
@@ -248,10 +254,62 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
             }
         """
       end
+
+      validate_context_mapping!(
+        module,
+        context_key,
+        context,
+        Map.fetch!(authz_config, mapping_key)
+      )
     end
   end
 
+  defp validate_context_mapping!(module, context_key, context, mapping) when is_map(mapping) do
+    mapped_context_keys =
+      Enum.flat_map(mapping, fn
+        {_key, :skip} -> []
+        {_key, mapped_contexts} -> Map.keys(mapped_contexts)
+      end)
+
+    for {mapping_key, contexts} <- mapping do
+      contexts = if contexts == :skip, do: %{}, else: contexts
+
+      for {mapped_context_key, capabilities} <- contexts,
+          capability <- capabilities do
+        if not match?(%Capability{}, capability) do
+          raise ArgumentError, """
+          Invalid bare capability #{inspect(capability)} in context #{inspect(mapped_context_key)} of #{inspect(mapping_key)} in #{inspect(module)}.
+
+          To fix this wrap the capability with the ~CAP sigil:
+
+            ~CAP(#{capability})
+
+          """
+        end
+      end
+
+      for key <- mapped_context_keys do
+        if not Map.has_key?(context, key) do
+          raise ArgumentError, """
+          Missing context function for #{inspect(key)} in #{inspect(context_key)} in #{inspect(module)}.
+
+          To fix this, add #{inspect(key)} in the #{inspect(context_key)} authorize/0 callback:
+
+            #{context_key}: %{
+              #{key}: &my_context_function/#{context_arity(context_key)}
+            }
+          """
+        end
+      end
+    end
+
+    :ok
+  end
+
+  defp validate_context_mapping!(_module, _context_key, _context, mapping) when is_function(mapping), do: :ok
+
   defp context_arity(:live_action_context), do: 3
+  defp context_arity(:context), do: 3
   defp context_arity(:event_context), do: 2
   defp context_arity(:info_context), do: 2
 
