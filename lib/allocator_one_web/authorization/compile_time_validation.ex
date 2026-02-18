@@ -12,20 +12,16 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
   alias AllocatorOne.Authorization.Capabilities.Capability
 
   def __on_definition__(env, _kind, :handle_event, args, _guards, _body) do
-    if Module.defines?(env.module, {:authorize, 0}) do
-      case List.first(args) do
-        event_name when is_binary(event_name) ->
-          Module.put_attribute(env.module, :_auth_event_handlers, event_name)
+    case List.first(args) do
+      event_name when is_binary(event_name) ->
+        Module.put_attribute(env.module, :_auth_event_handlers, event_name)
 
-        # ignore the handle_event wrapper injected by the `before_compile` hook
-        {_, _, AllocatorOneWeb.Authorization.LiveComponentHooks} ->
-          :ok
+      # ignore the handle_event wrapper injected by the `before_compile` hook
+      {_, _, AllocatorOneWeb.Authorization.LiveComponentHooks} ->
+        :ok
 
-        _ ->
-          raise ArgumentError, """
-          authorize/0 callback cannot be used with handle_event/3 clauses that do not pattern match directly on the event name.
-          """
-      end
+      _ ->
+        Module.put_attribute(env.module, :_auth_event_without_pattern_match, true)
     end
 
     :ok
@@ -130,6 +126,12 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
     module = env.module
 
     if authz_config do
+      if Module.get_attribute(env.module, :_auth_event_without_pattern_match) do
+        raise ArgumentError, """
+        authorize/0 callback cannot be used with handle_event/3 clauses that do not pattern match directly on the event name.
+        """
+      end
+
       routes = Phoenix.Router.routes(router_module())
 
       live_actions =
@@ -200,6 +202,12 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
     authz_config = get_authz_config(env.module)
 
     if authz_config do
+      if Module.get_attribute(env.module, :_auth_event_without_pattern_match) do
+        raise ArgumentError, """
+        authorize/0 callback cannot be used with handle_event/3 clauses that do not pattern match directly on the event name.
+        """
+      end
+
       validate_paired_keys!(authz_config, env.module, [
         {:event_mappings, :event_context}
       ])
