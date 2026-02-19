@@ -603,7 +603,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
           live_action_mappings: %{
             edit: %{
               resource: ~CAP(write_items),
-              organization: ~CAP(manage_organization)
+              organization: ~CAP(manage_organizations)
             }
           }
         }
@@ -622,7 +622,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       expect(CapabilitiesMock, :get_user_capabilities, 4, fn context, _user ->
         case context do
           %TestResource{} -> ~CAP(write_items)
-          %{name: "Test Org"} -> ~CAP(manage_organization)
+          %{name: "Test Org"} -> ~CAP(manage_organizations)
         end
       end)
 
@@ -647,14 +647,14 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
       assert %{resource: resource_caps, organization: org_caps} = updated_socket.assigns[:current_capabilities]
       assert resource_caps == ~CAP(write_items)
-      assert org_caps == ~CAP(manage_organization)
+      assert org_caps == ~CAP(manage_organizations)
     end
 
     test "denies access when user lacks required capabilities in one context" do
       expect(CapabilitiesMock, :get_user_capabilities, 2, fn context, _user ->
         case context do
           %TestResource{} -> ~CAP(write_items)
-          %{name: "Test Org"} -> ~CAP(read_organization)
+          %{name: "Test Org"} -> ~CAP(read_organizations)
         end
       end)
 

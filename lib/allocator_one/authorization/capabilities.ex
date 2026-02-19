@@ -21,19 +21,24 @@ defmodule AllocatorOne.Authorization.Capabilities do
 
   @capabilities [
     # org admins
+    :manage_orgs,
     :manage_resolutions,
-    :manage_spvs,
+    :manage_investment_vehicles,
 
     # org members
     :view_resolutions,
-    :view_spvs,
+    :view_investment_vehicles,
+    :manage_investment_vehicle_portfolios,
 
     # resolution vote
     :view_resolution_vote,
     :sign_resolution_vote,
     :answer_resolution_vote,
 
-    # platform admins
+    # tasks
+    :manage_tasks,
+
+    # platform admin
     :platform_admin
   ]
 
@@ -42,8 +47,8 @@ defmodule AllocatorOne.Authorization.Capabilities do
     :write,
     :read_items,
     :write_items,
-    :manage_organization,
-    :read_organization
+    :manage_organizations,
+    :read_organizations
   ]
 
   defmacro sigil_CAP({:<<>>, _, [capabilities_string]}, []) do
