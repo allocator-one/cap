@@ -20,25 +20,32 @@ defmodule AllocatorOne.Authorization.Capabilities do
   @callback get_user_capabilities(context(), User.t() | nil) :: [Capability.t()]
 
   @capabilities [
-    # org admins
+    # Org - (admins only)
     :manage_orgs,
     :manage_resolutions,
     :manage_investment_vehicles,
 
-    # org members
+    # Org - (all members)
     :view_resolutions,
     :view_investment_vehicles,
     :manage_investment_vehicle_portfolios,
 
-    # resolution vote
+    # Fund
+    :view_periodic_reports,
+    :view_vehicle_profile,
+
+    # ShareholderResolutions.Vote
     :view_resolution_vote,
     :sign_resolution_vote,
     :answer_resolution_vote,
 
-    # tasks
+    # Task
     :manage_tasks,
 
-    # platform admin
+    # ShareLink
+    :download_share_link_files,
+
+    # nil
     :platform_admin
   ]
 
@@ -68,9 +75,14 @@ defmodule AllocatorOne.Authorization.Capabilities do
         capability
       end
 
-    quote do
-      Enum.map(unquote(capabilities), &%Capability{name: &1})
-    end
+    Enum.map(
+      capabilities,
+      fn name ->
+        quote do
+          %Capability{name: unquote(name)}
+        end
+      end
+    )
   end
 
   @doc """
@@ -78,7 +90,10 @@ defmodule AllocatorOne.Authorization.Capabilities do
   """
   @spec get_user_capabilities(context(), User.t() | nil) :: [Capability.t()]
   def get_user_capabilities(context, user) do
-    adapter().get_user_capabilities(context, user)
+    context
+    |> adapter().get_user_capabilities(user)
+    |> List.flatten()
+    |> Enum.filter(& &1)
   end
 
   @doc """
