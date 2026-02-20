@@ -65,6 +65,7 @@ defmodule AllocatorOneWeb.Authorization.LiveView do
   - `event_mappings` - Optional. Map of event name strings to capability maps.
   - `info_context` - Required if `info_mapping` present. Map of context functions.
   - `info_mapping` - Optional. A 1-arity function `(message) -> capability_map | :skip` for `handle_info`.
+  - `assigns_key` - Optional. The key under which context values are assigned. Defaults to `:authz`.
 
   ## Context Functions
 
@@ -127,7 +128,8 @@ defmodule AllocatorOneWeb.Authorization.LiveView do
           optional(:event_context) => %{atom() => function()},
           optional(:event_mappings) => %{String.t() => :skip | %{atom() => [atom()]}},
           optional(:info_context) => %{atom() => function()},
-          optional(:info_mapping) => (term() -> :skip | %{atom() => [atom()]})
+          optional(:info_mapping) => (term() -> :skip | %{atom() => [atom()]}),
+          optional(:assigns_key) => atom()
         }
 
   @callback authorize() :: authorization_config()

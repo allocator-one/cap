@@ -285,13 +285,13 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
       {:cont, socket} = LiveViewHooks.on_mount(:default, %{"id" => "resource-1"}, %{}, socket)
 
-      assert socket.assigns[:resource]
-      assert socket.assigns[:resource].id == "resource-1"
+      assert socket.assigns.authz[:resource]
+      assert socket.assigns.authz[:resource].id == "resource-1"
 
       assert {:cont, updated_socket} = simulate_handle_params(socket, %{"id" => "resource-1"})
 
-      assert updated_socket.assigns[:resource]
-      assert updated_socket.assigns[:resource].id == "resource-1"
+      assert updated_socket.assigns.authz[:resource]
+      assert updated_socket.assigns.authz[:resource].id == "resource-1"
     end
 
     test "denies access when user lacks capabilities for resource" do
@@ -574,15 +574,15 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
       {:cont, socket} = LiveViewHooks.on_mount(:default, %{"id" => "thing-123"}, %{}, socket)
 
-      assert socket.assigns[:my_thing]
-      assert socket.assigns[:my_thing].id == "thing-123"
-      assert socket.assigns[:my_thing].extra_data == "some value"
+      assert socket.assigns.authz[:my_thing]
+      assert socket.assigns.authz[:my_thing].id == "thing-123"
+      assert socket.assigns.authz[:my_thing].extra_data == "some value"
 
       {:cont, updated_socket} = simulate_handle_params(socket, %{"id" => "thing-123"})
 
-      assert updated_socket.assigns[:my_thing]
-      assert updated_socket.assigns[:my_thing].id == "thing-123"
-      assert updated_socket.assigns[:my_thing].extra_data == "some value"
+      assert updated_socket.assigns.authz[:my_thing]
+      assert updated_socket.assigns.authz[:my_thing].id == "thing-123"
+      assert updated_socket.assigns.authz[:my_thing].extra_data == "some value"
     end
   end
 
@@ -633,17 +633,17 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
       {:cont, socket} = LiveViewHooks.on_mount(:default, %{"id" => "resource-1", "org_id" => "org-1"}, %{}, socket)
 
-      assert socket.assigns[:resource]
-      assert socket.assigns[:resource].id == "resource-1"
-      assert socket.assigns[:organization]
-      assert socket.assigns[:organization].id == "org-1"
+      assert socket.assigns.authz[:resource]
+      assert socket.assigns.authz[:resource].id == "resource-1"
+      assert socket.assigns.authz[:organization]
+      assert socket.assigns.authz[:organization].id == "org-1"
 
       {:cont, updated_socket} = simulate_handle_params(socket, %{"id" => "resource-1", "org_id" => "org-1"})
 
-      assert updated_socket.assigns[:resource]
-      assert updated_socket.assigns[:resource].id == "resource-1"
-      assert updated_socket.assigns[:organization]
-      assert updated_socket.assigns[:organization].id == "org-1"
+      assert updated_socket.assigns.authz[:resource]
+      assert updated_socket.assigns.authz[:resource].id == "resource-1"
+      assert updated_socket.assigns.authz[:organization]
+      assert updated_socket.assigns.authz[:organization].id == "org-1"
 
       assert %{resource: resource_caps, organization: org_caps} = updated_socket.assigns[:current_capabilities]
       assert resource_caps == ~CAP(write_items)
@@ -768,10 +768,10 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
       {:cont, socket} = LiveViewHooks.on_mount(:default, %{"id" => "item-123"}, %{}, socket)
 
-      assert socket.assigns[:item][:id] == "item-123"
+      assert socket.assigns.authz[:item][:id] == "item-123"
 
       assert {:cont, updated_socket} = simulate_handle_params(socket, %{"id" => "item-123"})
-      assert updated_socket.assigns[:item][:id] == "item-123"
+      assert updated_socket.assigns.authz[:item][:id] == "item-123"
     end
 
     test "owner can delete their item" do

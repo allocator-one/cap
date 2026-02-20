@@ -36,6 +36,7 @@ defmodule AllocatorOneWeb.Authorization.Controller do
   - `action_mappings` - Required. Map of controller action atoms to capability maps.
   - `redirect_path` - Optional. Path to redirect on access denial, or function that
     receives the conn and returns the path. If not provided, returns 404.
+  - `assigns_key` - Optional. The key under which context values are assigned. Defaults to `:authz`.
 
   ## Context Functions
 
@@ -87,7 +88,8 @@ defmodule AllocatorOneWeb.Authorization.Controller do
   @type authorization_config :: %{
           required(:context) => %{atom() => function()},
           required(:action_mappings) => %{atom() => :skip | %{atom() => [atom()]}},
-          optional(:redirect_path) => function() | String.t()
+          optional(:redirect_path) => function() | String.t(),
+          optional(:assigns_key) => atom()
         }
 
   @callback authorize() :: authorization_config()

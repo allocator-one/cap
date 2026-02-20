@@ -7,7 +7,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
   """
   use Gettext, backend: AllocatorOneWeb.Gettext
 
-  import Phoenix.Component, only: [assign: 2, assign: 3]
+  import Phoenix.Component, only: [assign: 3]
   import Phoenix.LiveView
 
   alias AllocatorOneWeb.Authorization.Helpers
@@ -66,9 +66,11 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
 
         case result do
           {:ok, contexts, current_capabilities} ->
+            assigns_key = Map.get(authz_config, :assigns_key, :authz)
+
             socket =
               socket
-              |> assign(contexts)
+              |> assign(assigns_key, contexts)
               |> assign(:current_capabilities, current_capabilities)
 
             {:cont, socket}

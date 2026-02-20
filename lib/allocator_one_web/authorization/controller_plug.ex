@@ -65,7 +65,8 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
                ]
              ) do
           {:ok, contexts, _current_capabilities} ->
-            merge_assigns(conn, contexts)
+            assigns_key = Map.get(authz_config, :assigns_key, :authz)
+            assign(conn, assigns_key, contexts)
 
           {:error, :missing_required_capabilities} ->
             raise_missing_action_mapping(controller_module(conn), action, action_mappings)

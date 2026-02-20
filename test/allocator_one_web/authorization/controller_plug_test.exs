@@ -207,8 +207,8 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       result = ControllerPlug.call(conn, [])
 
       refute result.halted
-      assert result.assigns[:resource]
-      assert result.assigns[:resource].id == "resource-1"
+      assert result.assigns.authz[:resource]
+      assert result.assigns.authz[:resource].id == "resource-1"
     end
 
     test "fetches resource and denies access when user lacks required capabilities", %{conn: conn} do
@@ -322,9 +322,9 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       result = ControllerPlug.call(conn, [])
 
       refute result.halted
-      assert result.assigns[:thing]
-      assert result.assigns[:thing].id == "thing-123"
-      assert result.assigns[:thing].extra_data == "some value"
+      assert result.assigns.authz[:thing]
+      assert result.assigns.authz[:thing].id == "thing-123"
+      assert result.assigns.authz[:thing].extra_data == "some value"
     end
   end
 
@@ -395,7 +395,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       result = ControllerPlug.call(conn, [])
 
       refute result.halted
-      assert result.assigns[:item][:id] == "item-123"
+      assert result.assigns.authz[:item][:id] == "item-123"
     end
 
     test "owner can update their item", %{conn: conn} do
