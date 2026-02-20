@@ -19,10 +19,9 @@ defmodule AllocatorOneWeb.Authorization.Helpers do
           case Map.fetch(context_fns, key) do
             {:ok, context_fn} ->
               context = apply(context_fn, context_fn_args)
-
               current_capabilities = Capabilities.get_user_capabilities(context, user)
 
-              if Enum.all?(required_capabilities, &(&1 in current_capabilities)) do
+              if Enum.all?(required_capabilities, &Capabilities.has_capability?(&1, current_capabilities)) do
                 {:cont, {Map.put(contexts, key, context), Map.put(context_capabilities, key, current_capabilities)}}
               else
                 {:halt, {:error, :unauthorized}}
