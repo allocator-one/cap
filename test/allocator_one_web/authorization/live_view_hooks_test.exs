@@ -2,7 +2,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
   @moduledoc false
   use AllocatorOne.DataCase, async: false
 
-  import AllocatorOne.Authorization.Capabilities, only: [sigil_CAP: 2]
+  import AllocatorOne.Authorization.Cap, only: [sigil_CAP: 2]
   import Mox
 
   alias AllocatorOne.Authorization.Capabilities.Mock, as: CapabilitiesMock

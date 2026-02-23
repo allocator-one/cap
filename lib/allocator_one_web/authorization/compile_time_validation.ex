@@ -9,7 +9,7 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
   Use private functions with `Module.concat` for any application module references.
   """
 
-  alias AllocatorOne.Authorization.Capabilities.Capability
+  alias AllocatorOne.Authorization.Cap.Capability
 
   def __on_definition__(env, _kind, :handle_event, args, _guards, _body) do
     case List.first(args) do

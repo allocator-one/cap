@@ -4,7 +4,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
   # Keep it synchronous to avoid leaking adapter state across async tests.
   use AllocatorOneWeb.ConnCase, async: false
 
-  import AllocatorOne.Authorization.Capabilities, only: [sigil_CAP: 2]
+  import AllocatorOne.Authorization.Cap, only: [sigil_CAP: 2]
   import Mox
 
   alias AllocatorOne.Authorization.Capabilities.Mock, as: CapabilitiesMock
