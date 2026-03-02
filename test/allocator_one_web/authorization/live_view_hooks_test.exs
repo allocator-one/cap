@@ -805,7 +805,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "admin can do everything" do
       expect(CapabilitiesMock, :get_user_capabilities, 3, fn _context, _user ->
-        ~CAP(read_items write_items platform_admin)
+        ~CAP(read_items write_items system_admin)
       end)
 
       socket =
@@ -958,7 +958,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "admin can access any resource" do
       expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{}, _user ->
-        ~CAP(read_items write_items platform_admin)
+        ~CAP(read_items write_items system_admin)
       end)
 
       socket =
@@ -1334,7 +1334,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "admin receives any message" do
       expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
-        ~CAP(read_items write_items platform_admin)
+        ~CAP(read_items write_items system_admin)
       end)
 
       socket =
@@ -1397,7 +1397,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "assigns current_capabilities when authorized" do
       expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
-        ~CAP(read_items write_items platform_admin)
+        ~CAP(read_items write_items system_admin)
       end)
 
       socket =
@@ -1408,13 +1408,13 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       {:cont, socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
 
       assert socket.assigns[:current_capabilities] == %{
-               default: ~CAP(read_items write_items platform_admin)
+               default: ~CAP(read_items write_items system_admin)
              }
 
       {:cont, updated_socket} = simulate_handle_params(socket, %{})
 
       assert updated_socket.assigns[:current_capabilities] == %{
-               default: ~CAP(read_items write_items platform_admin)
+               default: ~CAP(read_items write_items system_admin)
              }
     end
   end
