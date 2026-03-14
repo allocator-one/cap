@@ -10,6 +10,8 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
   alias AllocatorOne.Authorization.Capabilities.Mock, as: CapabilitiesMock
   alias AllocatorOneWeb.Authorization.ControllerPlug
 
+  @moduletag capture_log: true
+
   setup do
     Application.put_env(:allocator_one, :authorization_capabilities_adapter, CapabilitiesMock)
 

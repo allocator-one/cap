@@ -14,6 +14,8 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
 
   alias AllocatorOneWeb.Authorization.Helpers
 
+  require Logger
+
   @impl Plug
   def init(opts), do: opts
   @impl Plug
@@ -83,6 +85,12 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
   end
 
   defp deny_access(authz_config, conn) do
+    Logger.warning("Authorization denied for controller action",
+      module: controller_module(conn),
+      action: action_name(conn),
+      user_id: conn.assigns[:current_user] && conn.assigns.current_user.id
+    )
+
     case Map.get(authz_config, :redirect_path) do
       nil ->
         conn

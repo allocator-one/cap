@@ -10,6 +10,8 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
   alias Phoenix.LiveView.Socket
   alias Phoenix.Socket.Broadcast
 
+  @moduletag capture_log: true
+
   setup do
     Application.put_env(:allocator_one, :authorization_capabilities_adapter, CapabilitiesMock)
 

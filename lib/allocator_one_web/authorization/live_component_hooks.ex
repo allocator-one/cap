@@ -18,6 +18,8 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
 
   import Phoenix.LiveView, only: [put_flash: 3]
 
+  require Logger
+
   defmacro __before_compile__(env) do
     if Module.defines?(env.module, {:authorize, 0}) and Module.defines?(env.module, {:handle_event, 3}) do
       quote do
@@ -95,6 +97,11 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
   end
 
   defp deny_event(socket) do
+    Logger.warning("Authorization denied for component event",
+      module: socket.assigns[:__live_component__],
+      user_id: socket.assigns[:current_user] && socket.assigns.current_user.id
+    )
+
     put_flash(socket, :error, gettext("You are not authorized to perform this action"))
   end
 

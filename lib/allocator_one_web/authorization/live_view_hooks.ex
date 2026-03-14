@@ -12,6 +12,8 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
 
   alias AllocatorOneWeb.Authorization.Helpers
 
+  require Logger
+
   def on_mount(:default, params, _session, socket) do
     live_view_module = socket.view
 
@@ -72,6 +74,11 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
               socket
               |> assign(assigns_key, contexts)
               |> assign(:current_capabilities, current_capabilities)
+
+            capability_names =
+              Enum.flat_map(current_capabilities, fn {_context_key, caps} -> Enum.map(caps, & &1.name) end)
+
+            Sentry.Context.set_extra_context(%{capabilities: capability_names})
 
             {:cont, socket}
 
@@ -197,6 +204,12 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
   end
 
   defp deny_access(authz_config, socket, params) do
+    Logger.warning("Authorization denied for page access",
+      module: socket.view,
+      live_action: socket.assigns[:live_action],
+      user_id: socket.assigns[:current_user] && socket.assigns.current_user.id
+    )
+
     redirect_path_or_fn = Map.fetch!(authz_config, :redirect_path)
 
     redirect_opts = Helpers.get_redirect_opts(redirect_path_or_fn, [socket, params])
@@ -207,6 +220,11 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
   end
 
   defp deny_event(socket) do
+    Logger.warning("Authorization denied for event",
+      module: socket.view,
+      user_id: socket.assigns[:current_user] && socket.assigns.current_user.id
+    )
+
     put_flash(socket, :error, gettext("You are not authorized to perform this action"))
   end
 
