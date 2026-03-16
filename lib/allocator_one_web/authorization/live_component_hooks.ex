@@ -98,7 +98,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
 
   defp deny_event(socket) do
     Logger.warning("Authorization denied for component event",
-      module: socket.assigns[:__live_component__],
+      denied_module: socket.view,
       user_id: socket.assigns[:current_user] && socket.assigns.current_user.id
     )
 
@@ -106,7 +106,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
   end
 
   defp raise_missing_event_mapping(socket, event, existing_mappings) do
-    module = socket.assigns.__live_component__
+    module = socket.view
     existing_events = existing_mappings |> Map.keys() |> Enum.map_join(", ", &inspect/1)
 
     raise ArgumentError, """

@@ -3,12 +3,11 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
   use AllocatorOne.DataCase, async: false
 
   import AllocatorOne.Authorization.Cap, only: [sigil_CAP: 2]
+  import ExUnit.CaptureLog
   import Mox
 
   alias AllocatorOne.Authorization.Capabilities.Mock, as: CapabilitiesMock
   alias AllocatorOneWeb.Authorization.LiveComponentHooks
-
-  @moduletag capture_log: true
 
   setup do
     Application.put_env(:allocator_one, :authorization_capabilities_adapter, CapabilitiesMock)
@@ -28,13 +27,15 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
   defp build_socket(assigns) do
     lifecycle = %Phoenix.LiveView.Lifecycle{}
     private = %{lifecycle: lifecycle, conn_session: %{}, live_temp: %{}}
-    socket = %Phoenix.LiveView.Socket{view: TestLiveView, router: AllocatorOneWeb.Router}
+    component_module = Keyword.get(assigns, :__live_component__, TestLiveView)
+    socket = %Phoenix.LiveView.Socket{view: component_module, router: AllocatorOneWeb.Router}
     live_action = Keyword.get(assigns, :live_action)
     host_uri = URI.parse("http://localhost:4000")
     socket = Phoenix.LiveView.Utils.configure_socket(socket, private, live_action, %{}, host_uri)
 
     assigns
     |> Keyword.delete(:live_action)
+    |> Keyword.delete(:__live_component__)
     |> Enum.reduce(socket, fn {key, value}, acc ->
       Phoenix.Component.assign(acc, key, value)
     end)
@@ -79,6 +80,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
                )
     end
 
+    @tag capture_log: true
     test "denies event when user lacks required capabilities" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
         ~CAP(read)
@@ -101,6 +103,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
       assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
     end
 
+    @tag capture_log: true
     test "denies event for unauthenticated users" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, nil ->
         []
@@ -268,6 +271,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
                )
     end
 
+    @tag capture_log: true
     test "fetches resource and denies when user lacks required capabilities" do
       expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{}, _user ->
         ~CAP(read)
@@ -371,16 +375,23 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
       super_fn = fn _event, _params, socket -> {:noreply, socket} end
 
-      assert {:noreply, denied_socket} =
-               LiveComponentHooks.__authorize_event__(
-                 AssignFetcherComponent,
-                 "update",
-                 %{},
-                 socket,
-                 super_fn
-               )
+      log =
+        capture_log(fn ->
+          assert {:noreply, denied_socket} =
+                   LiveComponentHooks.__authorize_event__(
+                     AssignFetcherComponent,
+                     "update",
+                     %{},
+                     socket,
+                     super_fn
+                   )
 
-      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+          assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+        end)
+
+      assert log =~ "Authorization denied for component event"
+      assert log =~ "denied_module="
+      assert log =~ "user_id=other-user"
     end
   end
 
@@ -476,6 +487,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
                LiveComponentHooks.__authorize_event__(CompleteComponent, "view", %{}, socket, super_fn)
     end
 
+    @tag capture_log: true
     test "user without write capability cannot trigger write events" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
         ~CAP(read)
@@ -510,6 +522,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
                LiveComponentHooks.__authorize_event__(CompleteComponent, "delete", %{}, socket, super_fn)
     end
 
+    @tag capture_log: true
     test "user without write capability on item cannot delete it" do
       expect(CapabilitiesMock, :get_user_capabilities, fn %{owner_id: "owner-1"}, _user ->
         ~CAP(read)

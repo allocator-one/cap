@@ -5,12 +5,11 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
   use AllocatorOneWeb.ConnCase, async: false
 
   import AllocatorOne.Authorization.Cap, only: [sigil_CAP: 2]
+  import ExUnit.CaptureLog
   import Mox
 
   alias AllocatorOne.Authorization.Capabilities.Mock, as: CapabilitiesMock
   alias AllocatorOneWeb.Authorization.ControllerPlug
-
-  @moduletag capture_log: true
 
   setup do
     Application.put_env(:allocator_one, :authorization_capabilities_adapter, CapabilitiesMock)
@@ -90,6 +89,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       refute result.halted
     end
 
+    @tag capture_log: true
     test "denies access when user lacks required capabilities", %{conn: conn} do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
         ~CAP(read)
@@ -104,6 +104,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       assert Phoenix.Flash.get(result.assigns.flash, :error) == @access_denied_flash
     end
 
+    @tag capture_log: true
     test "denies access for unauthenticated users (nil user)", %{conn: conn} do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, nil ->
         []
@@ -213,6 +214,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       assert result.assigns.authz[:resource].id == "resource-1"
     end
 
+    @tag capture_log: true
     test "fetches resource and denies access when user lacks required capabilities", %{conn: conn} do
       expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{}, _user ->
         ~CAP(read)
@@ -247,6 +249,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       end
     end
 
+    @tag capture_log: true
     test "uses custom redirect_path when provided", %{conn: conn} do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
         ~CAP(read)
@@ -277,6 +280,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       end
     end
 
+    @tag capture_log: true
     test "returns 404 Not Found when no redirect_path", %{conn: conn} do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
         ~CAP(read)
@@ -377,11 +381,19 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       conn =
         build_conn_with_controller(conn, CompleteControllerExample, :create, current_user: %{id: "user-1", role: :member})
 
-      result = ControllerPlug.call(conn, [])
+      log =
+        capture_log(fn ->
+          result = ControllerPlug.call(conn, [])
 
-      assert result.halted
-      assert redirected_to(result) == "/unauthorized"
-      assert Phoenix.Flash.get(result.assigns.flash, :error) == @access_denied_flash
+          assert result.halted
+          assert redirected_to(result) == "/unauthorized"
+          assert Phoenix.Flash.get(result.assigns.flash, :error) == @access_denied_flash
+        end)
+
+      assert log =~ "Authorization denied for controller action"
+      assert log =~ "denied_action=create"
+      assert log =~ "denied_module="
+      assert log =~ "user_id=user-1"
     end
 
     test "owner can view their item", %{conn: conn} do
@@ -415,6 +427,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       refute result.halted
     end
 
+    @tag capture_log: true
     test "non-owner cannot update item", %{conn: conn} do
       expect(CapabilitiesMock, :get_user_capabilities, fn %{owner_id: "owner-1"}, _user ->
         ~CAP(read)
@@ -434,6 +447,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       assert Phoenix.Flash.get(result.assigns.flash, :error) == @access_denied_flash
     end
 
+    @tag capture_log: true
     test "non-owner cannot delete item", %{conn: conn} do
       expect(CapabilitiesMock, :get_user_capabilities, fn %{owner_id: "owner-1"}, _user ->
         ~CAP(read)

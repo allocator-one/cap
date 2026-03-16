@@ -3,14 +3,13 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
   use AllocatorOne.DataCase, async: false
 
   import AllocatorOne.Authorization.Cap, only: [sigil_CAP: 2]
+  import ExUnit.CaptureLog
   import Mox
 
   alias AllocatorOne.Authorization.Capabilities.Mock, as: CapabilitiesMock
   alias AllocatorOneWeb.Authorization.LiveViewHooks
   alias Phoenix.LiveView.Socket
   alias Phoenix.Socket.Broadcast
-
-  @moduletag capture_log: true
 
   setup do
     Application.put_env(:allocator_one, :authorization_capabilities_adapter, CapabilitiesMock)
@@ -166,6 +165,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       assert {:cont, _socket} = simulate_handle_params(socket, %{})
     end
 
+    @tag capture_log: true
     test "denies access when user lacks required capabilities" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
         ~CAP(read_items)
@@ -181,6 +181,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @access_denied_flash
     end
 
+    @tag capture_log: true
     test "denies access for unauthenticated users (nil user)" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, nil ->
         []
@@ -296,6 +297,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       assert updated_socket.assigns.authz[:resource].id == "resource-1"
     end
 
+    @tag capture_log: true
     test "denies access when user lacks capabilities for resource" do
       expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{}, _user ->
         ~CAP(read_items)
@@ -346,6 +348,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       assert {:cont, _socket} = simulate_handle_event(socket, "view", %{})
     end
 
+    @tag capture_log: true
     test "denies event when user lacks required capabilities" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
         ~CAP(read_items)
@@ -457,6 +460,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       assert {:cont, _socket} = simulate_handle_event(socket, "delete", %{"id" => "resource-1"})
     end
 
+    @tag capture_log: true
     test "denies event when user lacks capabilities for resource" do
       expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{}, _user ->
         ~CAP(read_items)
@@ -492,6 +496,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end
     end
 
+    @tag capture_log: true
     test "uses custom redirect_path when provided" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
         ~CAP(read_items)
@@ -526,6 +531,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end
     end
 
+    @tag capture_log: true
     test "uses zero-arity function redirect_path when provided" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
         ~CAP(read_items)
@@ -652,6 +658,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       assert org_caps == ~CAP(manage_organizations)
     end
 
+    @tag capture_log: true
     test "denies access when user lacks required capabilities in one context" do
       expect(CapabilitiesMock, :get_user_capabilities, 2, fn context, _user ->
         case context do
@@ -672,6 +679,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @access_denied_flash
     end
 
+    @tag capture_log: true
     test "denies access when user lacks required capabilities in first context" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
         []
@@ -743,6 +751,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       assert {:cont, _socket} = simulate_handle_params(socket, %{})
     end
 
+    @tag capture_log: true
     test "regular user cannot create new items" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
         ~CAP(read_items)
@@ -801,8 +810,16 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
         |> Map.put(:view, CompleteLiveViewExample)
 
       {:cont, socket} = LiveViewHooks.on_mount(:default, %{"id" => "item-123"}, %{}, socket)
-      assert {:halt, denied_socket} = simulate_handle_event(socket, "delete", %{"item_id" => "item-123"})
-      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+
+      log =
+        capture_log(fn ->
+          assert {:halt, denied_socket} = simulate_handle_event(socket, "delete", %{"item_id" => "item-123"})
+          assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+        end)
+
+      assert log =~ "Authorization denied for event"
+      assert log =~ "denied_module="
+      assert log =~ "user_id=other-user"
     end
 
     test "admin can do everything" do
@@ -857,6 +874,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       assert {:cont, _socket} = simulate_handle_info(socket, {:read_notification, %{id: 1}})
     end
 
+    @tag capture_log: true
     test "denies message when user lacks required capabilities" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
         ~CAP(read_items)
@@ -873,6 +891,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
     end
 
+    @tag capture_log: true
     test "denies message for unauthenticated users (nil user)" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, nil ->
         []
@@ -941,6 +960,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       assert {:cont, _socket} = simulate_handle_info(socket, {:resource_updated, resource})
     end
 
+    @tag capture_log: true
     test "denies message when user lacks capabilities for resource" do
       expect(CapabilitiesMock, :get_user_capabilities, fn %TestResource{}, _user ->
         ~CAP(read_items)
@@ -1117,6 +1137,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       defp info_mapping({:write_action, _}), do: %{default: ~CAP(write_items)}
     end
 
+    @tag capture_log: true
     test "uses custom redirect_path when message is denied" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
         ~CAP(read_items)
@@ -1318,6 +1339,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       assert {:cont, _socket} = simulate_handle_info(socket, {:item_updated, item})
     end
 
+    @tag capture_log: true
     test "non-owner is denied item_deleted message and redirected" do
       expect(CapabilitiesMock, :get_user_capabilities, 2, fn _context, _user ->
         ~CAP(read_items)
@@ -1454,6 +1476,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       assert {:cont, _socket} = simulate_handle_params(socket, %{})
     end
 
+    @tag capture_log: true
     test "denies access when live_action is nil and user lacks capabilities" do
       expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
         []

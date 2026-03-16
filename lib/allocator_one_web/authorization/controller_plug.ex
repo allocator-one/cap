@@ -13,6 +13,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
   import Plug.Conn
 
   alias AllocatorOneWeb.Authorization.Helpers
+  alias AllocatorOneWeb.SentryContext
 
   require Logger
 
@@ -66,7 +67,9 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
                  conn.params
                ]
              ) do
-          {:ok, contexts, _current_capabilities} ->
+          {:ok, contexts, current_capabilities} ->
+            SentryContext.set_capabilities_context(current_capabilities)
+
             assigns_key = Map.get(authz_config, :assigns_key, :authz)
             assign(conn, assigns_key, contexts)
 
@@ -86,8 +89,8 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
 
   defp deny_access(authz_config, conn) do
     Logger.warning("Authorization denied for controller action",
-      module: controller_module(conn),
-      action: action_name(conn),
+      denied_module: controller_module(conn),
+      denied_action: action_name(conn),
       user_id: conn.assigns[:current_user] && conn.assigns.current_user.id
     )
 
