@@ -16,8 +16,6 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
   """
   use Gettext, backend: AllocatorOneWeb.Gettext
 
-  import Phoenix.LiveView, only: [put_flash: 3]
-
   require Logger
 
   defmacro __before_compile__(env) do
@@ -102,7 +100,9 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
       user_id: socket.assigns[:current_user] && socket.assigns.current_user.id
     )
 
-    put_flash(socket, :error, gettext("You are not authorized to perform this action"))
+    live_flash_module().notify(:error, gettext("You are not authorized to perform this action"))
+
+    socket
   end
 
   defp raise_missing_event_mapping(socket, event, existing_mappings) do
@@ -127,6 +127,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
   end
 
   defp helpers_module, do: Module.concat(["AllocatorOneWeb", "Authorization", "Helpers"])
+  defp live_flash_module, do: Module.concat(["AllocatorOneWeb", "LiveFlash"])
 
   defp raise_missing_config_keys(module, missing_keys) do
     missing_list = Enum.map_join(missing_keys, ", ", &inspect/1)

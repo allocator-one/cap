@@ -100,7 +100,8 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
                  super_fn
                )
 
-      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+      assert denied_socket.assigns.flash == %{}
+      assert_received {_, :error, @event_denied_flash}
     end
 
     @tag capture_log: true
@@ -123,7 +124,8 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
                  super_fn
                )
 
-      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+      assert denied_socket.assigns.flash == %{}
+      assert_received {_, :error, @event_denied_flash}
     end
 
     test "raises error when event is not in mappings" do
@@ -291,7 +293,8 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
                  super_fn
                )
 
-      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+      assert denied_socket.assigns.flash == %{}
+      assert_received {_, :error, @event_denied_flash}
     end
 
     test "allows access with sufficient capabilities for any resource" do
@@ -386,7 +389,8 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
                      super_fn
                    )
 
-          assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+          assert denied_socket.assigns.flash == %{}
+          assert_received {_, :error, @event_denied_flash}
         end)
 
       assert log =~ "Authorization denied for component event"
@@ -501,7 +505,8 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
       assert {:noreply, denied_socket} =
                LiveComponentHooks.__authorize_event__(CompleteComponent, "create", %{}, socket, super_fn)
 
-      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+      assert denied_socket.assigns.flash == %{}
+      assert_received {_, :error, @event_denied_flash}
     end
 
     test "user with write capability on item can delete it" do
@@ -540,7 +545,8 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
       assert {:noreply, denied_socket} =
                LiveComponentHooks.__authorize_event__(CompleteComponent, "delete", %{}, socket, super_fn)
 
-      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @event_denied_flash
+      assert denied_socket.assigns.flash == %{}
+      assert_received {_, :error, @event_denied_flash}
     end
 
     test "user with all capabilities can perform all actions" do
