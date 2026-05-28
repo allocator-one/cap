@@ -263,6 +263,283 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       assert redirected_to(result) == "/custom/redirect"
       assert Phoenix.Flash.get(result.assigns.flash, :error) == @access_denied_flash
     end
+
+    defmodule FunctionStringRedirectController do
+      use AllocatorOneWeb, :controller
+
+      @impl true
+      def authorize do
+        %{
+          context: %{
+            default: fn _action, conn, _params -> %{user: conn.assigns[:current_user]} end
+          },
+          redirect_path: fn _conn, _params -> "/fn-string/redirect" end,
+          action_mappings: %{index: %{default: ~CAP(write)}}
+        }
+      end
+    end
+
+    @tag capture_log: true
+    test "uses default flash when redirect_path function returns a bare string", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        ~CAP(read)
+      end)
+
+      conn =
+        build_conn_with_controller(conn, FunctionStringRedirectController, :index, current_user: %{id: "user-1"})
+
+      result = ControllerPlug.call(conn, [])
+
+      assert result.halted
+      assert redirected_to(result) == "/fn-string/redirect"
+      assert Phoenix.Flash.get(result.assigns.flash, :error) == @access_denied_flash
+    end
+  end
+
+  describe "redirect_path returning a {path, level, message} tuple" do
+    defmodule TupleRedirectController do
+      use AllocatorOneWeb, :controller
+
+      @impl true
+      def authorize do
+        %{
+          context: %{
+            default: fn _action, conn, _params -> %{user: conn.assigns[:current_user]} end
+          },
+          redirect_path: fn _conn, _params -> {"/tuple/redirect", :error, "Custom controller message"} end,
+          action_mappings: %{index: %{default: ~CAP(write)}}
+        }
+      end
+    end
+
+    @tag capture_log: true
+    test "uses custom flash message from redirect_path tuple", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        ~CAP(read)
+      end)
+
+      conn = build_conn_with_controller(conn, TupleRedirectController, :index, current_user: %{id: "user-1"})
+
+      result = ControllerPlug.call(conn, [])
+
+      assert result.halted
+      assert redirected_to(result) == "/tuple/redirect"
+      assert Phoenix.Flash.get(result.assigns.flash, :error) == "Custom controller message"
+    end
+
+    defmodule ZeroArityTupleRedirectController do
+      use AllocatorOneWeb, :controller
+
+      @impl true
+      def authorize do
+        %{
+          context: %{
+            default: fn _action, conn, _params -> %{user: conn.assigns[:current_user]} end
+          },
+          redirect_path: fn -> {"/zero-arity/redirect", :error, "Zero arity controller message"} end,
+          action_mappings: %{index: %{default: ~CAP(write)}}
+        }
+      end
+    end
+
+    @tag capture_log: true
+    test "uses custom flash message from 0-arity redirect_path tuple", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        ~CAP(read)
+      end)
+
+      conn =
+        build_conn_with_controller(conn, ZeroArityTupleRedirectController, :index, current_user: %{id: "user-1"})
+
+      result = ControllerPlug.call(conn, [])
+
+      assert result.halted
+      assert redirected_to(result) == "/zero-arity/redirect"
+      assert Phoenix.Flash.get(result.assigns.flash, :error) == "Zero arity controller message"
+    end
+
+    defmodule ExternalTupleRedirectController do
+      use AllocatorOneWeb, :controller
+
+      @impl true
+      def authorize do
+        %{
+          context: %{
+            default: fn _action, conn, _params -> %{user: conn.assigns[:current_user]} end
+          },
+          redirect_path: fn _conn, _params -> {"https://example.com/external", :error, "External custom message"} end,
+          action_mappings: %{index: %{default: ~CAP(write)}}
+        }
+      end
+    end
+
+    @tag capture_log: true
+    test "uses custom flash message from external redirect_path tuple", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        ~CAP(read)
+      end)
+
+      conn =
+        build_conn_with_controller(conn, ExternalTupleRedirectController, :index, current_user: %{id: "user-1"})
+
+      result = ControllerPlug.call(conn, [])
+
+      assert result.halted
+      assert redirected_to(result) == "https://example.com/external"
+      assert Phoenix.Flash.get(result.assigns.flash, :error) == "External custom message"
+    end
+
+    defmodule InfoLevelTupleRedirectController do
+      use AllocatorOneWeb, :controller
+
+      @impl true
+      def authorize do
+        %{
+          context: %{
+            default: fn _action, conn, _params -> %{user: conn.assigns[:current_user]} end
+          },
+          redirect_path: fn _conn, _params -> {"/info/redirect", :info, "Helpful guidance"} end,
+          action_mappings: %{index: %{default: ~CAP(write)}}
+        }
+      end
+    end
+
+    @tag capture_log: true
+    test "uses custom level and message from 3-tuple", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        ~CAP(read)
+      end)
+
+      conn =
+        build_conn_with_controller(conn, InfoLevelTupleRedirectController, :index, current_user: %{id: "user-1"})
+
+      result = ControllerPlug.call(conn, [])
+
+      assert result.halted
+      assert redirected_to(result) == "/info/redirect"
+      assert Phoenix.Flash.get(result.assigns.flash, :info) == "Helpful guidance"
+      refute Phoenix.Flash.get(result.assigns.flash, :error)
+    end
+
+    defmodule WarningLevelTupleRedirectController do
+      use AllocatorOneWeb, :controller
+
+      @impl true
+      def authorize do
+        %{
+          context: %{
+            default: fn _action, conn, _params -> %{user: conn.assigns[:current_user]} end
+          },
+          redirect_path: fn _conn, _params -> {"/warning/redirect", :warning, "Heads up"} end,
+          action_mappings: %{index: %{default: ~CAP(write)}}
+        }
+      end
+    end
+
+    @tag capture_log: true
+    test "accepts :warning level", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        ~CAP(read)
+      end)
+
+      conn =
+        build_conn_with_controller(conn, WarningLevelTupleRedirectController, :index, current_user: %{id: "user-1"})
+
+      result = ControllerPlug.call(conn, [])
+
+      assert result.halted
+      assert redirected_to(result) == "/warning/redirect"
+      assert Phoenix.Flash.get(result.assigns.flash, :warning) == "Heads up"
+    end
+
+    defmodule SuccessLevelTupleRedirectController do
+      use AllocatorOneWeb, :controller
+
+      @impl true
+      def authorize do
+        %{
+          context: %{
+            default: fn _action, conn, _params -> %{user: conn.assigns[:current_user]} end
+          },
+          redirect_path: fn _conn, _params -> {"/success/redirect", :success, "All set"} end,
+          action_mappings: %{index: %{default: ~CAP(write)}}
+        }
+      end
+    end
+
+    @tag capture_log: true
+    test "accepts :success level", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        ~CAP(read)
+      end)
+
+      conn =
+        build_conn_with_controller(conn, SuccessLevelTupleRedirectController, :index, current_user: %{id: "user-1"})
+
+      result = ControllerPlug.call(conn, [])
+
+      assert result.halted
+      assert redirected_to(result) == "/success/redirect"
+      assert Phoenix.Flash.get(result.assigns.flash, :success) == "All set"
+    end
+
+    defmodule MalformedTupleRedirectController do
+      use AllocatorOneWeb, :controller
+
+      @impl true
+      def authorize do
+        %{
+          context: %{
+            default: fn _action, conn, _params -> %{user: conn.assigns[:current_user]} end
+          },
+          redirect_path: fn _conn, _params -> {"/legacy/path", "no level"} end,
+          action_mappings: %{index: %{default: ~CAP(write)}}
+        }
+      end
+    end
+
+    @tag capture_log: true
+    test "raises ArgumentError on malformed redirect_path return value", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        ~CAP(read)
+      end)
+
+      conn =
+        build_conn_with_controller(conn, MalformedTupleRedirectController, :index, current_user: %{id: "user-1"})
+
+      assert_raise ArgumentError, ~r/Invalid redirect_path return value/, fn ->
+        ControllerPlug.call(conn, [])
+      end
+    end
+
+    defmodule InvalidLevelTupleRedirectController do
+      use AllocatorOneWeb, :controller
+
+      @impl true
+      def authorize do
+        %{
+          context: %{
+            default: fn _action, conn, _params -> %{user: conn.assigns[:current_user]} end
+          },
+          redirect_path: fn _conn, _params -> {"/bad-level", :notice, "Custom message"} end,
+          action_mappings: %{index: %{default: ~CAP(write)}}
+        }
+      end
+    end
+
+    @tag capture_log: true
+    test "raises ArgumentError on unsupported flash level", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        ~CAP(read)
+      end)
+
+      conn =
+        build_conn_with_controller(conn, InvalidLevelTupleRedirectController, :index, current_user: %{id: "user-1"})
+
+      assert_raise ArgumentError, ~r/Invalid redirect_path return value/, fn ->
+        ControllerPlug.call(conn, [])
+      end
+    end
   end
 
   describe "no redirect_path returns 404" do

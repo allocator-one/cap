@@ -511,6 +511,308 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       assert denied_socket.redirected == {:redirect, %{to: "/custom/redirect", status: 302}}
       assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @access_denied_flash
     end
+
+    defmodule FunctionStringRedirectLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: fn _socket, _params -> "/fn-string/redirect" end,
+          live_action_context: %{
+            default: fn _socket, _live_action, _params -> %{} end
+          },
+          live_action_mappings: %{
+            index: %{default: ~CAP(write_items)}
+          }
+        }
+      end
+    end
+
+    @tag capture_log: true
+    test "uses default flash when redirect_path function returns a bare string" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        ~CAP(read_items)
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, FunctionStringRedirectLiveView)
+
+      assert {:halt, denied_socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert denied_socket.redirected == {:redirect, %{to: "/fn-string/redirect", status: 302}}
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == @access_denied_flash
+    end
+  end
+
+  describe "redirect_path returning a {path, level, message} tuple" do
+    defmodule TupleRedirectTwoArityLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: fn _socket, _params -> {"/custom/redirect", :error, "Custom denial message"} end,
+          live_action_context: %{
+            default: fn _socket, _live_action, _params -> %{} end
+          },
+          live_action_mappings: %{
+            index: %{default: ~CAP(write_items)}
+          }
+        }
+      end
+    end
+
+    defmodule TupleRedirectZeroArityLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: fn -> {"/zero-arity/redirect", :error, "Zero arity custom message"} end,
+          live_action_context: %{
+            default: fn _socket, _live_action, _params -> %{} end
+          },
+          live_action_mappings: %{
+            index: %{default: ~CAP(write_items)}
+          }
+        }
+      end
+    end
+
+    @tag capture_log: true
+    test "uses custom flash message from 2-arity redirect_path tuple" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        ~CAP(read_items)
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, TupleRedirectTwoArityLiveView)
+
+      assert {:halt, denied_socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert denied_socket.redirected == {:redirect, %{to: "/custom/redirect", status: 302}}
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == "Custom denial message"
+    end
+
+    @tag capture_log: true
+    test "uses custom flash message from 0-arity redirect_path tuple" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        ~CAP(read_items)
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, TupleRedirectZeroArityLiveView)
+
+      assert {:halt, denied_socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert denied_socket.redirected == {:redirect, %{to: "/zero-arity/redirect", status: 302}}
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == "Zero arity custom message"
+    end
+
+    defmodule ExternalTupleRedirectLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: fn _socket, _params ->
+            {"https://example.com/external", :error, "External denial message"}
+          end,
+          live_action_context: %{
+            default: fn _socket, _live_action, _params -> %{} end
+          },
+          live_action_mappings: %{
+            index: %{default: ~CAP(write_items)}
+          }
+        }
+      end
+    end
+
+    @tag capture_log: true
+    test "uses custom flash message from external redirect_path tuple" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        ~CAP(read_items)
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, ExternalTupleRedirectLiveView)
+
+      assert {:halt, denied_socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert denied_socket.redirected == {:redirect, %{external: "https://example.com/external", status: 302}}
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :error) == "External denial message"
+    end
+
+    defmodule InfoLevelTupleRedirectLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: fn _socket, _params -> {"/info/redirect", :info, "Helpful guidance"} end,
+          live_action_context: %{
+            default: fn _socket, _live_action, _params -> %{} end
+          },
+          live_action_mappings: %{
+            index: %{default: ~CAP(write_items)}
+          }
+        }
+      end
+    end
+
+    @tag capture_log: true
+    test "uses custom level and message from 3-tuple" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        ~CAP(read_items)
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, InfoLevelTupleRedirectLiveView)
+
+      assert {:halt, denied_socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert denied_socket.redirected == {:redirect, %{to: "/info/redirect", status: 302}}
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :info) == "Helpful guidance"
+      refute Phoenix.Flash.get(denied_socket.assigns.flash, :error)
+    end
+
+    defmodule WarningLevelTupleRedirectLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: fn _socket, _params -> {"/warning/redirect", :warning, "Heads up"} end,
+          live_action_context: %{
+            default: fn _socket, _live_action, _params -> %{} end
+          },
+          live_action_mappings: %{
+            index: %{default: ~CAP(write_items)}
+          }
+        }
+      end
+    end
+
+    @tag capture_log: true
+    test "accepts :warning level" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        ~CAP(read_items)
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, WarningLevelTupleRedirectLiveView)
+
+      assert {:halt, denied_socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert denied_socket.redirected == {:redirect, %{to: "/warning/redirect", status: 302}}
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :warning) == "Heads up"
+    end
+
+    defmodule SuccessLevelTupleRedirectLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: fn _socket, _params -> {"/success/redirect", :success, "All set"} end,
+          live_action_context: %{
+            default: fn _socket, _live_action, _params -> %{} end
+          },
+          live_action_mappings: %{
+            index: %{default: ~CAP(write_items)}
+          }
+        }
+      end
+    end
+
+    @tag capture_log: true
+    test "accepts :success level" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        ~CAP(read_items)
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, SuccessLevelTupleRedirectLiveView)
+
+      assert {:halt, denied_socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert denied_socket.redirected == {:redirect, %{to: "/success/redirect", status: 302}}
+      assert Phoenix.Flash.get(denied_socket.assigns.flash, :success) == "All set"
+    end
+
+    defmodule MalformedTupleRedirectLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: fn _socket, _params -> {"/legacy/path", "no level"} end,
+          live_action_context: %{
+            default: fn _socket, _live_action, _params -> %{} end
+          },
+          live_action_mappings: %{
+            index: %{default: ~CAP(write_items)}
+          }
+        }
+      end
+    end
+
+    @tag capture_log: true
+    test "raises ArgumentError on malformed redirect_path return value" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        ~CAP(read_items)
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, MalformedTupleRedirectLiveView)
+
+      assert_raise ArgumentError, ~r/Invalid redirect_path return value/, fn ->
+        LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      end
+    end
+
+    defmodule InvalidLevelTupleRedirectLiveView do
+      use AllocatorOneWeb, :live_view
+
+      @impl true
+      def authorize do
+        %{
+          redirect_path: fn _socket, _params -> {"/bad-level", :notice, "Custom message"} end,
+          live_action_context: %{
+            default: fn _socket, _live_action, _params -> %{} end
+          },
+          live_action_mappings: %{
+            index: %{default: ~CAP(write_items)}
+          }
+        }
+      end
+    end
+
+    @tag capture_log: true
+    test "raises ArgumentError on unsupported flash level" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        ~CAP(read_items)
+      end)
+
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, InvalidLevelTupleRedirectLiveView)
+
+      assert_raise ArgumentError, ~r/Invalid redirect_path return value/, fn ->
+        LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      end
+    end
   end
 
   describe "redirect_path with zero-arity function" do

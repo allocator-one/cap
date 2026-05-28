@@ -102,10 +102,13 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
         |> halt()
 
       redirect_path_or_fn ->
-        redirect_opts = Helpers.get_redirect_opts(redirect_path_or_fn, [conn, conn.params])
+        {redirect_opts, custom_flash} = Helpers.get_redirect_opts(redirect_path_or_fn, [conn, conn.params])
+
+        {level, message} =
+          custom_flash || {:error, gettext("You are not authorized to access this page")}
 
         conn
-        |> put_flash(:error, gettext("You are not authorized to access this page"))
+        |> put_flash(level, message)
         |> redirect(redirect_opts)
         |> halt()
     end

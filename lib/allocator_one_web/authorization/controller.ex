@@ -34,8 +34,11 @@ defmodule AllocatorOneWeb.Authorization.Controller do
 
   - `context` - Required. Map of context functions.
   - `action_mappings` - Required. Map of controller action atoms to capability maps.
-  - `redirect_path` - Optional. Path to redirect on access denial, or function that
-    receives the conn and returns the path. If not provided, returns 404.
+  - `redirect_path` - Optional. Path to redirect on access denial, or a 0-arity or
+    2-arity function (receives conn and params) that returns a path or a
+    `{path, level, message}` tuple to override the default flash level and message.
+    `level` must be one of `:error`, `:warning`, `:info`, `:success`.
+    If not provided, returns 404.
   - `assigns_key` - Optional. The key under which context values are assigned. Defaults to `:authz`.
 
   ## Context Functions
@@ -85,10 +88,18 @@ defmodule AllocatorOneWeb.Authorization.Controller do
   on the current context.
   """
 
+  @type flash_level() :: :error | :warning | :info | :success
+  @type redirect_result() ::
+          String.t()
+          | {String.t(), flash_level(), String.t()}
+  @type redirect_path_fn() :: (-> redirect_result()) | (term(), term() -> redirect_result())
+
+  @type capabilities() :: [AllocatorOne.Authorization.Cap.Capability.t()]
+
   @type authorization_config :: %{
           required(:context) => %{atom() => function()},
-          required(:action_mappings) => %{atom() => :skip | %{atom() => [atom()]}},
-          optional(:redirect_path) => function() | String.t(),
+          required(:action_mappings) => %{atom() => :skip | %{atom() => capabilities()}},
+          optional(:redirect_path) => redirect_path_fn() | String.t(),
           optional(:assigns_key) => atom()
         }
 

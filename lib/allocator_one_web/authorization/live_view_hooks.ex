@@ -210,10 +210,13 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
 
     redirect_path_or_fn = Map.fetch!(authz_config, :redirect_path)
 
-    redirect_opts = Helpers.get_redirect_opts(redirect_path_or_fn, [socket, params])
+    {redirect_opts, custom_flash} = Helpers.get_redirect_opts(redirect_path_or_fn, [socket, params])
+
+    {level, message} =
+      custom_flash || {:error, gettext("You are not authorized to access this page")}
 
     socket
-    |> put_flash(:error, gettext("You are not authorized to access this page"))
+    |> put_flash(level, message)
     |> redirect(redirect_opts)
   end
 

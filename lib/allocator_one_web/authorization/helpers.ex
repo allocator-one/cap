@@ -52,18 +52,41 @@ defmodule AllocatorOneWeb.Authorization.Helpers do
     if function_exported?(module, :authorize, 0), do: module.authorize()
   end
 
-  @spec get_redirect_opts(function() | binary(), list()) :: list({:to | :external, binary()})
+  @spec get_redirect_opts(function() | binary(), list()) ::
+          {list({:to | :external, binary()}), {:error | :warning | :info | :success, binary()} | nil}
   def get_redirect_opts(redirect_path_or_fn, fn_args) do
-    redirect_to =
+    result =
       cond do
         is_function(redirect_path_or_fn, 2) -> apply(redirect_path_or_fn, fn_args)
         is_function(redirect_path_or_fn, 0) -> redirect_path_or_fn.()
         true -> redirect_path_or_fn
       end
 
+    {redirect_to, custom_flash} =
+      case result do
+        {path, level, message}
+        when is_binary(path) and level in [:error, :warning, :info, :success] and is_binary(message) ->
+          {path, {level, message}}
+
+        path when is_binary(path) ->
+          {path, nil}
+
+        other ->
+          raise ArgumentError, """
+          Invalid redirect_path return value: #{inspect(other)}.
+
+          Expected one of:
+            - a string path
+            - {path, level, message} where path is a string, level is one of
+              :error, :warning, :info, :success, and message is a string
+
+          For example: {"/entities/1", :info, "Message"}
+          """
+      end
+
     redirect_uri = URI.parse(redirect_to)
     redirect_type = if redirect_uri.host, do: :external, else: :to
 
-    [{redirect_type, redirect_to}]
+    {[{redirect_type, redirect_to}], custom_flash}
   end
 end

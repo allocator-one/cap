@@ -58,7 +58,7 @@ defmodule AllocatorOneWeb.Authorization.LiveView do
 
   ## Options
 
-  - `redirect_path` - Required. Path to redirect on access denial, or function that receives the socket and params and returns the path.
+  - `redirect_path` - Required. Path to redirect on access denial, or a 0-arity or 2-arity function (receives socket and params) that returns a path or a `{path, level, message}` tuple to override the default flash level and message. `level` must be one of `:error`, `:warning`, `:info`, `:success`.
   - `live_action_context` - Required if `live_action_mappings` present. Map of context functions.
   - `live_action_mappings` - Optional. Map of `live_action` atoms to capability maps.
   - `event_context` - Required if `event_mappings` present. Map of context functions.
@@ -121,14 +121,22 @@ defmodule AllocatorOneWeb.Authorization.LiveView do
   actions the user can perform based on the current context.
   """
 
+  @type flash_level() :: :error | :warning | :info | :success
+  @type redirect_result() ::
+          String.t()
+          | {String.t(), flash_level(), String.t()}
+  @type redirect_path_fn() :: (-> redirect_result()) | (term(), term() -> redirect_result())
+
+  @type capabilities() :: [AllocatorOne.Authorization.Cap.Capability.t()]
+
   @type authorization_config :: %{
-          required(:redirect_path) => function() | String.t(),
+          required(:redirect_path) => redirect_path_fn() | String.t(),
           optional(:live_action_context) => %{atom() => function()},
-          optional(:live_action_mappings) => %{atom() => :skip | %{atom() => [atom()]}},
+          optional(:live_action_mappings) => %{atom() => :skip | %{atom() => capabilities()}},
           optional(:event_context) => %{atom() => function()},
-          optional(:event_mappings) => %{String.t() => :skip | %{atom() => [atom()]}},
+          optional(:event_mappings) => %{String.t() => :skip | %{atom() => capabilities()}},
           optional(:info_context) => %{atom() => function()},
-          optional(:info_mapping) => (term() -> :skip | %{atom() => [atom()]}),
+          optional(:info_mapping) => (term() -> :skip | %{atom() => capabilities()}),
           optional(:assigns_key) => atom()
         }
 
