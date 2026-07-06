@@ -49,7 +49,7 @@ defmodule AllocatorOneWeb.Authorization.Helpers do
   """
   @spec get_authz_config(module()) :: map() | nil
   def get_authz_config(module) do
-    if function_exported?(module, :authorize, 0), do: module.authorize()
+    if Code.ensure_loaded?(module) and function_exported?(module, :authorize, 0), do: module.authorize()
   end
 
   @spec get_redirect_opts(function() | binary(), list()) ::
