@@ -323,7 +323,7 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
 
   @router_module Module.concat(["AllocatorOneWeb", "Router"])
 
-  if Utils.Config.get!(:env) == :test do
+  if Mix.env() == :test do
     defp router_module do
       Application.get_env(
         :allocator_one,
