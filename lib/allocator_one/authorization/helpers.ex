@@ -1,4 +1,4 @@
-defmodule AllocatorOneWeb.Authorization.Helpers do
+defmodule AllocatorOne.Authorization.Helpers do
   @moduledoc false
 
   alias AllocatorOne.Accounts.User

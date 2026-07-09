@@ -126,7 +126,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
     """
   end
 
-  defp helpers_module, do: Module.concat(["AllocatorOneWeb", "Authorization", "Helpers"])
+  defp helpers_module, do: Module.concat(["AllocatorOne", "Authorization", "Helpers"])
   defp live_flash_module, do: Module.concat(["AllocatorOneWeb", "LiveFlash"])
 
   defp raise_missing_config_keys(module, missing_keys) do

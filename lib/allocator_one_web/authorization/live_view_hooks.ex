@@ -10,7 +10,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
   import Phoenix.Component, only: [assign: 3]
   import Phoenix.LiveView
 
-  alias AllocatorOneWeb.Authorization.Helpers
+  alias AllocatorOne.Authorization.Helpers
   alias AllocatorOneWeb.SentryContext
 
   require Logger

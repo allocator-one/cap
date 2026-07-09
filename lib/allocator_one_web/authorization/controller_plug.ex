@@ -12,7 +12,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
   import Phoenix.Controller
   import Plug.Conn
 
-  alias AllocatorOneWeb.Authorization.Helpers
+  alias AllocatorOne.Authorization.Helpers
   alias AllocatorOneWeb.SentryContext
 
   require Logger
