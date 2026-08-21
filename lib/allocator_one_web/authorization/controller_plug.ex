@@ -94,14 +94,20 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
       user_id: conn.assigns[:current_user] && conn.assigns.current_user.id
     )
 
-    case Map.get(authz_config, :redirect_path) do
-      nil ->
+    case {Map.get(authz_config, :denial_response), Map.get(authz_config, :redirect_path)} do
+      {:json, _redirect_path} ->
+        conn
+        |> put_status(:not_found)
+        |> json(%{error: "not_found"})
+        |> halt()
+
+      {_, nil} ->
         conn
         |> put_resp_content_type("text/plain")
         |> send_resp(:not_found, "Not Found")
         |> halt()
 
-      redirect_path_or_fn ->
+      {_, redirect_path_or_fn} ->
         {redirect_opts, custom_flash} = Helpers.get_redirect_opts(redirect_path_or_fn, [conn, conn.params])
 
         {level, message} =
