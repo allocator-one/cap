@@ -109,25 +109,29 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
     module = socket.view
     existing_events = existing_mappings |> Map.keys() |> Enum.map_join(", ", &inspect/1)
 
-    raise ArgumentError, """
-    No authorization mapping for event #{inspect(event)} in #{inspect(module)}.
+    raise unmapped_event_module(),
+      module: module,
+      event: event,
+      message: """
+      No authorization mapping for event #{inspect(event)} in #{inspect(module)}.
 
-    Existing mappings: #{existing_events}
+      Existing mappings: #{existing_events}
 
-    To fix this, add a mapping in your authorize/0 callback:
+      To fix this, add a mapping in your authorize/0 callback:
 
-        event_mappings: %{
-          "#{event}" => %{default: ~CAP(write)},      # For simple capability checks
-          # or
-          "#{event}" => %{resource: ~CAP(write)},     # For resource-based checks
-          # or
-          "#{event}" => :skip                         # To skip authorization
-        }
-    """
+          event_mappings: %{
+            "#{event}" => %{default: ~CAP(write)},      # For simple capability checks
+            # or
+            "#{event}" => %{resource: ~CAP(write)},     # For resource-based checks
+            # or
+            "#{event}" => :skip                         # To skip authorization
+          }
+      """
   end
 
   defp helpers_module, do: Module.concat(["AllocatorOne", "Authorization", "Helpers"])
   defp live_flash_module, do: Module.concat(["AllocatorOneWeb", "LiveFlash"])
+  defp unmapped_event_module, do: Module.concat(["AllocatorOneWeb", "Authorization", "UnmappedEvent"])
 
   defp raise_missing_config_keys(module, missing_keys) do
     missing_list = Enum.map_join(missing_keys, ", ", &inspect/1)

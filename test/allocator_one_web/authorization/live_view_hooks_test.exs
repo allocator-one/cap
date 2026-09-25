@@ -8,6 +8,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
   alias AllocatorOne.Authorization.Capabilities.Mock, as: CapabilitiesMock
   alias AllocatorOneWeb.Authorization.LiveViewHooks
+  alias AllocatorOneWeb.Authorization.UnmappedEvent
   alias Phoenix.LiveView.Socket
   alias Phoenix.Socket.Broadcast
 
@@ -387,9 +388,12 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
           }
       """
 
-      assert_raise ArgumentError, expected_error, fn ->
-        simulate_handle_event(socket, "update", %{})
-      end
+      error =
+        assert_raise UnmappedEvent, expected_error, fn ->
+          simulate_handle_event(socket, "update", %{})
+        end
+
+      assert %{module: EventSimpleActionLiveView, event: "update"} = error
     end
 
     defmodule SkipEventLiveView do

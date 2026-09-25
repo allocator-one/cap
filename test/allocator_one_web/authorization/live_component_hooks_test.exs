@@ -8,6 +8,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
   alias AllocatorOne.Authorization.Capabilities.Mock, as: CapabilitiesMock
   alias AllocatorOneWeb.Authorization.LiveComponentHooks
+  alias AllocatorOneWeb.Authorization.UnmappedEvent
 
   setup do
     Application.put_env(:allocator_one, :authorization_capabilities_adapter, CapabilitiesMock)
@@ -150,15 +151,18 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
           }
       """
 
-      assert_raise ArgumentError, expected_error, fn ->
-        LiveComponentHooks.__authorize_event__(
-          SimpleActionComponent,
-          "delete",
-          %{},
-          socket,
-          super_fn
-        )
-      end
+      error =
+        assert_raise UnmappedEvent, expected_error, fn ->
+          LiveComponentHooks.__authorize_event__(
+            SimpleActionComponent,
+            "delete",
+            %{},
+            socket,
+            super_fn
+          )
+        end
+
+      assert %{module: SimpleActionComponent, event: "delete"} = error
     end
   end
 

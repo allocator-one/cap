@@ -11,6 +11,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
   import Phoenix.LiveView
 
   alias AllocatorOne.Authorization.Helpers
+  alias AllocatorOneWeb.Authorization.UnmappedEvent
   alias AllocatorOneWeb.SentryContext
 
   require Logger
@@ -255,19 +256,22 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
   defp raise_missing_event_mapping(module, event, existing_mappings) do
     existing_events = existing_mappings |> Map.keys() |> Enum.map_join(", ", &inspect/1)
 
-    raise ArgumentError, """
-    No authorization mapping for event #{inspect(event)} in #{inspect(module)}.
+    raise UnmappedEvent,
+      module: module,
+      event: event,
+      message: """
+      No authorization mapping for event #{inspect(event)} in #{inspect(module)}.
 
-    Existing mappings: #{existing_events}
+      Existing mappings: #{existing_events}
 
-    To fix this, add a mapping in your authorize/0 callback:
+      To fix this, add a mapping in your authorize/0 callback:
 
-        event_mappings: %{
-          "#{event}" => %{default: ~CAP(required_capability)},   # Capability check
-          # or
-          "#{event}" => :skip                                    # To skip authorization
-        }
-    """
+          event_mappings: %{
+            "#{event}" => %{default: ~CAP(required_capability)},   # Capability check
+            # or
+            "#{event}" => :skip                                    # To skip authorization
+          }
+      """
   end
 
   defp raise_missing_info_mapping(module, msg, original_error \\ nil) do
