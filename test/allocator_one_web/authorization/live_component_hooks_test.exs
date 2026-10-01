@@ -378,7 +378,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
       socket =
         build_socket(
-          current_user: %User{id: "other-user"},
+          current_scope: scope_fixture(%User{id: "other-user"}),
           item: %{id: "item-1", owner_id: "user-123"},
           __live_component__: AssignFetcherComponent
         )
@@ -882,14 +882,65 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
       assert log =~ "Authorization denied for component event"
     end
 
-    test "falls back to current_user while a component has no current_scope" do
-      expect(CapabilitiesMock, :get_user_capabilities, fn _context, %Scope{user: %User{id: "user-1"}} -> ~CAP(read) end)
+    test "a component without current_scope is a visitor; current_user is not consulted" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, %Scope{kind: :anonymous} -> [] end)
 
       socket = build_socket(current_user: %User{id: "user-1"}, __live_component__: __MODULE__.SimpleActionComponent)
       super_fn = fn _event, _params, socket -> {:noreply, socket} end
 
-      assert {:noreply, _socket} =
-               LiveComponentHooks.__authorize_event__(__MODULE__.SimpleActionComponent, "view", %{}, socket, super_fn)
+      log =
+        capture_log(fn ->
+          assert {:noreply, _socket} =
+                   LiveComponentHooks.__authorize_event__(__MODULE__.SimpleActionComponent, "view", %{}, socket, super_fn)
+        end)
+
+      assert log =~ "Authorization denied for component event"
+      refute log =~ "user_id="
+    end
+
+    test "update/2 of an authorized component raises in dev/test when current_scope is missing" do
+      socket = build_socket(__live_component__: __MODULE__.SimpleActionComponent)
+
+      assert_raise ArgumentError, ~r/current_scope missing/, fn ->
+        __MODULE__.SimpleActionComponent.update(%{id: "simple", current_user: %User{id: "user-1"}}, socket)
+      end
+    end
+
+    test "update/2 keeps the parent's current_scope on the socket even when the component copies assigns selectively" do
+      defmodule SelectiveUpdateComponent do
+        @moduledoc false
+        use AllocatorOneWeb, :live_component
+
+        @impl true
+        def authorize, do: %{event_context: %{default: fn _socket, _params -> nil end}, event_mappings: %{}}
+
+        @impl true
+        def update(assigns, socket), do: {:ok, Phoenix.Component.assign(socket, :label, assigns.label)}
+
+        @impl true
+        def render(assigns), do: ~H"<div>{@label}</div>"
+      end
+
+      scope = scope_fixture(%User{id: "user-1"})
+      socket = build_socket(__live_component__: SelectiveUpdateComponent)
+
+      assert {:ok, updated} = SelectiveUpdateComponent.update(%{id: "s", label: "x", current_scope: scope}, socket)
+      assert updated.assigns.current_scope == scope
+      assert updated.assigns.label == "x"
+    end
+
+    test "update/2 accepts current_scope, including an explicit nil, and partial updates once mounted" do
+      scope = scope_fixture(%User{id: "user-1"})
+      socket = build_socket(__live_component__: __MODULE__.SimpleActionComponent)
+
+      assert {:ok, mounted} = __MODULE__.SimpleActionComponent.update(%{id: "simple", current_scope: scope}, socket)
+      assert mounted.assigns.current_scope == scope
+
+      assert {:ok, _socket} = __MODULE__.SimpleActionComponent.update(%{id: "simple", current_scope: nil}, socket)
+
+      # a send_update/2 carries only the changed assigns
+      assert {:ok, updated} = __MODULE__.SimpleActionComponent.update(%{label: "renamed"}, mounted)
+      assert updated.assigns.label == "renamed"
     end
   end
 end

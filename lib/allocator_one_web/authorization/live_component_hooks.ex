@@ -11,6 +11,13 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
 
   Macro-based authorization for LiveComponent handle_event/3.
 
+  The principal is the component's `current_scope` assign, which the parent
+  passes (`current_scope={@current_scope}`); there is no `current_user`
+  fallback. `__before_compile__/1` wraps every component's `update/2` so the
+  socket keeps the scope its parent passed even when `update/2` copies assigns
+  selectively, and, outside `:prod`, so an authorized component rendered
+  without the prop raises at its first update.
+
   Automatically included via `use AllocatorOneWeb, :live_component`.
   See `AllocatorOneWeb.Authorization.LiveComponent` for usage documentation.
   """
@@ -19,21 +26,100 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
   require Logger
 
   defmacro __before_compile__(env) do
-    if Module.defines?(env.module, {:authorize, 0}) and Module.defines?(env.module, {:handle_event, 3}) do
-      quote do
-        defoverridable handle_event: 3
+    authorized? = Module.defines?(env.module, {:authorize, 0})
 
-        def handle_event(event, params, socket) do
-          AllocatorOneWeb.Authorization.LiveComponentHooks.__authorize_event__(
-            __MODULE__,
-            event,
-            params,
-            socket,
-            &super/3
-          )
+    event_hook =
+      if authorized? and Module.defines?(env.module, {:handle_event, 3}) do
+        quote do
+          defoverridable handle_event: 3
+
+          @impl Phoenix.LiveComponent
+          def handle_event(event, params, socket) do
+            AllocatorOneWeb.Authorization.LiveComponentHooks.__authorize_event__(
+              __MODULE__,
+              event,
+              params,
+              socket,
+              &super/3
+            )
+          end
         end
       end
+
+    # Every component's socket carries the `current_scope` its parent passed,
+    # whatever its `update/2` does with the rest of the assigns: event
+    # authorization reads it from the socket. Outside `:prod`, an authorized
+    # component rendered without the prop fails at its first update instead of
+    # silently authorizing as a visitor.
+    # credo:disable-for-next-line Credo.Check.Warning.MixEnv
+    prod? = Mix.env() == :prod
+    validate? = authorized? and not prod?
+
+    update_hook =
+      if Module.defines?(env.module, {:update, 2}) do
+        quote do
+          defoverridable update: 2
+
+          @impl Phoenix.LiveComponent
+          def update(assigns, socket) do
+            socket =
+              AllocatorOneWeb.Authorization.LiveComponentHooks.__put_scope__(
+                __MODULE__,
+                assigns,
+                socket,
+                unquote(validate?)
+              )
+
+            super(assigns, socket)
+          end
+        end
+      else
+        quote do
+          @impl Phoenix.LiveComponent
+          def update(assigns, socket) do
+            socket =
+              AllocatorOneWeb.Authorization.LiveComponentHooks.__put_scope__(
+                __MODULE__,
+                assigns,
+                socket,
+                unquote(validate?)
+              )
+
+            {:ok, Phoenix.Component.assign(socket, assigns)}
+          end
+        end
+      end
+
+    quote do
+      unquote(event_hook)
+      unquote(update_hook)
     end
+  end
+
+  @doc false
+  def __put_scope__(module, assigns, socket, validate?) do
+    cond do
+      Map.has_key?(assigns, :current_scope) -> Phoenix.Component.assign(socket, :current_scope, assigns.current_scope)
+      Map.has_key?(socket.assigns, :current_scope) -> socket
+      validate? -> raise_missing_scope(module)
+      true -> socket
+    end
+  end
+
+  defp raise_missing_scope(module) do
+    raise ArgumentError, """
+    LiveComponent Validation Error: [#{inspect(module)}] current_scope missing.
+
+    An authorized LiveComponent is checked against the request's `current_scope`.
+    The parent must pass it alongside the other principal props:
+
+        <.live_component
+          module={#{inspect(module)}}
+          id="..."
+          current_scope={@current_scope}
+          current_user={@current_user}
+        />
+    """
   end
 
   @doc false
@@ -69,7 +155,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
 
       required_capabilities ->
         case helpers_module().fetch_authorized_context(
-               helpers_module().principal(socket),
+               socket.assigns[:current_scope],
                required_capabilities,
                event_context,
                [
@@ -97,7 +183,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
   defp deny_event(socket) do
     Logger.warning("Authorization denied for component event",
       denied_module: socket.view,
-      user_id: helpers_module().principal_user_id(socket)
+      user_id: scope_user_id(socket)
     )
 
     live_flash_module().notify(:error, gettext("You are not authorized to perform this action"))
@@ -128,6 +214,11 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
           }
       """
   end
+
+  # Components read only `current_scope`; a parent that passes none renders a
+  # visitor (and fails the dev/test check in `__validate_scope__/3`).
+  defp scope_user_id(%{assigns: %{current_scope: %{user: %{id: id}}}}), do: id
+  defp scope_user_id(_socket), do: nil
 
   defp helpers_module, do: Module.concat(["AllocatorOne", "Authorization", "Helpers"])
   defp live_flash_module, do: Module.concat(["AllocatorOneWeb", "LiveFlash"])
