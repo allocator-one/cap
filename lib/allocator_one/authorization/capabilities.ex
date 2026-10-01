@@ -13,9 +13,7 @@ defmodule AllocatorOne.Authorization.Capabilities do
   a principal-only scope (`Scope.for_user/2` / `Scope.anonymous/0`) before
   calling the adapter, so the ~140 callers that pass `current_user` keep
   working while they migrate. IO-13978 removes that clause; new code passes the
-  scope. A user the scope model cannot represent (a bot, suspended, or deleted
-  account) reaches the adapter unwrapped, which keeps today's results for them
-  until their principal is decided.
+  scope.
   """
 
   alias AllocatorOne.Accounts.Scope
@@ -37,11 +35,8 @@ defmodule AllocatorOne.Authorization.Capabilities do
 
   @type user_capabilities :: [Capability.t() | DeferredCapability.t()]
 
-  @typedoc """
-  What the adapter receives. The `User.t()` form is the compatibility path for
-  a user the scope cannot represent (see the moduledoc); it goes with IO-13978.
-  """
-  @type principal :: Scope.t() | User.t()
+  @typedoc "What the adapter receives: the request's scope."
+  @type principal :: Scope.t()
 
   @callback get_user_capabilities(context(), principal()) :: user_capabilities()
 
@@ -83,15 +78,9 @@ defmodule AllocatorOne.Authorization.Capabilities do
   def get_user_capabilities(context, other), do: compute(context, other)
 
   # The one scope construction outside the builder (allowlisted in
-  # `Credo.Check.Warning.ScopeConstruction`). A bot, suspended, or deleted user
-  # has no valid scope; it keeps reaching the adapter as a bare user so this
-  # child changes no result. TODO(IO-13978): decide that principal, then drop it.
-  defp principal_scope(%User{} = user) do
-    Scope.for_user(user)
-  rescue
-    e in Scope.Inconsistent ->
-      if e.reason == :user_is_active, do: user, else: reraise(e, __STACKTRACE__)
-  end
+  # `Credo.Check.Warning.ScopeConstruction`). Removed with the clause above in
+  # IO-13978.
+  defp principal_scope(%User{} = user), do: Scope.for_user(user)
 
   defp compute(context, principal) do
     context

@@ -65,13 +65,13 @@ defmodule AllocatorOne.Authorization.CapabilitiesTest do
       assert Capabilities.get_user_capabilities(:context, %{id: "double"}) == ~CAP(read)
     end
 
-    test "passes a user the scope model cannot represent through unwrapped" do
+    test "wraps a suspended or bot user too; the boundary, not the wrapper, decides who may act" do
       suspended = %User{id: Ecto.UUID.generate(), is_suspended: true}
       bot = %User{id: Ecto.UUID.generate(), is_bot: true}
 
       expect(CapabilitiesMock, :get_user_capabilities, 2, fn
-        :context, %User{is_suspended: true} -> ~CAP(read)
-        :context, %User{is_bot: true} -> ~CAP(write)
+        :context, %Scope{user: %User{is_suspended: true}} -> ~CAP(read)
+        :context, %Scope{user: %User{is_bot: true}} -> ~CAP(write)
       end)
 
       assert Capabilities.get_user_capabilities(:context, suspended) == ~CAP(read)
