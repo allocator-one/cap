@@ -4,10 +4,13 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
   # Keep it synchronous to avoid leaking adapter state across async tests.
   use AllocatorOneWeb.ConnCase, async: false
 
+  import AllocatorOne.AccountsFixtures, only: [scope_fixture: 1]
   import AllocatorOne.Authorization.Cap, only: [sigil_CAP: 2]
   import ExUnit.CaptureLog
   import Mox
 
+  alias AllocatorOne.Accounts.Scope
+  alias AllocatorOne.Accounts.User
   alias AllocatorOne.Authorization.Capabilities.Mock, as: CapabilitiesMock
   alias AllocatorOneWeb.Authorization.ControllerPlug
 
@@ -106,7 +109,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
 
     @tag capture_log: true
     test "denies access for unauthenticated users (nil user)", %{conn: conn} do
-      expect(CapabilitiesMock, :get_user_capabilities, fn _context, nil ->
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, %Scope{kind: :anonymous} ->
         []
       end)
 
@@ -693,7 +696,9 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       end)
 
       conn =
-        build_conn_with_controller(conn, CompleteControllerExample, :create, current_user: %{id: "user-1", role: :member})
+        build_conn_with_controller(conn, CompleteControllerExample, :create,
+          current_scope: scope_fixture(%User{id: "user-1"})
+        )
 
       log =
         capture_log(fn ->
@@ -1027,6 +1032,40 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
           def index(conn, _params), do: conn
         end
       end
+    end
+  end
+
+  describe "principal" do
+    test "hands the conn's current_scope to the capabilities adapter", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, %Scope{user: %User{id: "user-1"}} -> ~CAP(read) end)
+
+      conn =
+        build_conn_with_controller(conn, __MODULE__.SimpleActionController, :index,
+          current_scope: scope_fixture(%User{id: "user-1"})
+        )
+
+      refute ControllerPlug.call(conn, []).halted
+    end
+
+    test "falls back to current_user while a conn has no current_scope assign", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, %Scope{user: %User{id: "user-1"}} -> ~CAP(read) end)
+
+      conn =
+        build_conn_with_controller(conn, __MODULE__.SimpleActionController, :index, current_user: %User{id: "user-1"})
+
+      refute ControllerPlug.call(conn, []).halted
+    end
+
+    test "an explicit nil current_scope is a visitor even when current_user is assigned", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, %Scope{kind: :anonymous} -> ~CAP(read) end)
+
+      conn =
+        build_conn_with_controller(conn, __MODULE__.SimpleActionController, :index,
+          current_scope: nil,
+          current_user: %User{id: "user-1"}
+        )
+
+      refute ControllerPlug.call(conn, []).halted
     end
   end
 end

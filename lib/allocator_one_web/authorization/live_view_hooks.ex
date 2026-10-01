@@ -58,7 +58,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
       {:ok, required_capabilities} ->
         result =
           Helpers.fetch_authorized_context(
-            socket.assigns[:current_user],
+            Helpers.principal(socket),
             required_capabilities,
             live_action_context,
             [
@@ -116,7 +116,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
       {:ok, required_capabilities} ->
         result =
           Helpers.fetch_authorized_context(
-            socket.assigns[:current_user],
+            Helpers.principal(socket),
             required_capabilities,
             event_context,
             [
@@ -164,7 +164,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
       required_capabilities ->
         authorized =
           Helpers.fetch_authorized_context(
-            socket.assigns[:current_user],
+            Helpers.principal(socket),
             required_capabilities,
             info_context,
             [
@@ -206,7 +206,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
     Logger.warning("Authorization denied for page access",
       denied_module: socket.view,
       denied_live_action: socket.assigns[:live_action],
-      user_id: socket.assigns[:current_user] && socket.assigns.current_user.id
+      user_id: Helpers.principal_user_id(socket)
     )
 
     redirect_path_or_fn = Map.fetch!(authz_config, :redirect_path)
@@ -224,7 +224,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
   defp deny_event(socket) do
     Logger.warning("Authorization denied for event",
       denied_module: socket.view,
-      user_id: socket.assigns[:current_user] && socket.assigns.current_user.id
+      user_id: Helpers.principal_user_id(socket)
     )
 
     put_flash(socket, :error, gettext("You are not authorized to perform this action"))

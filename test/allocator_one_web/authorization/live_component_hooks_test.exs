@@ -2,10 +2,13 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
   @moduledoc false
   use AllocatorOne.DataCase, async: false
 
+  import AllocatorOne.AccountsFixtures, only: [scope_fixture: 1]
   import AllocatorOne.Authorization.Cap, only: [sigil_CAP: 2]
   import ExUnit.CaptureLog
   import Mox
 
+  alias AllocatorOne.Accounts.Scope
+  alias AllocatorOne.Accounts.User
   alias AllocatorOne.Authorization.Capabilities.Mock, as: CapabilitiesMock
   alias AllocatorOneWeb.Authorization.LiveComponentHooks
   alias AllocatorOneWeb.Authorization.UnmappedEvent
@@ -67,7 +70,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
       end)
 
       socket =
-        build_socket(current_user: %{id: "user-1"}, __live_component__: SimpleActionComponent)
+        build_socket(current_user: %User{id: "user-1"}, __live_component__: SimpleActionComponent)
 
       super_fn = fn _event, _params, socket -> {:noreply, socket} end
 
@@ -88,7 +91,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
       end)
 
       socket =
-        build_socket(current_user: %{id: "user-1"}, __live_component__: SimpleActionComponent)
+        build_socket(current_user: %User{id: "user-1"}, __live_component__: SimpleActionComponent)
 
       super_fn = fn _event, _params, socket -> {:noreply, socket} end
 
@@ -107,7 +110,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
     @tag capture_log: true
     test "denies event for unauthenticated users" do
-      expect(CapabilitiesMock, :get_user_capabilities, fn _context, nil ->
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, %Scope{kind: :anonymous} ->
         []
       end)
 
@@ -131,7 +134,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
     test "raises error when event is not in mappings" do
       socket =
-        build_socket(current_user: %{id: "user-1"}, __live_component__: SimpleActionComponent)
+        build_socket(current_user: %User{id: "user-1"}, __live_component__: SimpleActionComponent)
 
       super_fn = fn _event, _params, socket -> {:noreply, socket} end
 
@@ -187,7 +190,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
     test "skips authorization when event mapping is :skip" do
       socket =
-        build_socket(current_user: %{id: "user-1"}, __live_component__: SkipEventComponent)
+        build_socket(current_user: %User{id: "user-1"}, __live_component__: SkipEventComponent)
 
       super_called = :atomics.new(1, [])
 
@@ -263,7 +266,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
       end)
 
       socket =
-        build_socket(current_user: %{id: "user-123", role: :member}, __live_component__: FetcherComponent)
+        build_socket(current_user: %User{id: "user-123"}, __live_component__: FetcherComponent)
 
       super_fn = fn _event, _params, socket -> {:noreply, socket} end
 
@@ -284,7 +287,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
       end)
 
       socket =
-        build_socket(current_user: %{id: "other-user", role: :member}, __live_component__: FetcherComponent)
+        build_socket(current_user: %User{id: "other-user"}, __live_component__: FetcherComponent)
 
       super_fn = fn _event, _params, socket -> {:noreply, socket} end
 
@@ -307,7 +310,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
       end)
 
       socket =
-        build_socket(current_user: %{id: "admin-1", role: :admin}, __live_component__: FetcherComponent)
+        build_socket(current_user: %User{id: "admin-1"}, __live_component__: FetcherComponent)
 
       super_fn = fn _event, _params, socket -> {:noreply, socket} end
 
@@ -351,7 +354,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
       socket =
         build_socket(
-          current_user: %{id: "user-123"},
+          current_user: %User{id: "user-123"},
           item: %{id: "item-1", owner_id: "user-123"},
           __live_component__: AssignFetcherComponent
         )
@@ -375,7 +378,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
       socket =
         build_socket(
-          current_user: %{id: "other-user"},
+          current_user: %User{id: "other-user"},
           item: %{id: "item-1", owner_id: "user-123"},
           __live_component__: AssignFetcherComponent
         )
@@ -427,7 +430,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
       end)
 
       socket =
-        build_socket(current_user: %{id: "user-1"}, __live_component__: SuperArgsComponent)
+        build_socket(current_user: %User{id: "user-1"}, __live_component__: SuperArgsComponent)
 
       received_args = :ets.new(:received_args, [:set, :public])
 
@@ -487,7 +490,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
       end)
 
       socket =
-        build_socket(current_user: %{id: "user-1", role: :member}, __live_component__: CompleteComponent)
+        build_socket(current_user: %User{id: "user-1"}, __live_component__: CompleteComponent)
 
       super_fn = fn _event, _params, socket -> {:noreply, socket} end
 
@@ -502,7 +505,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
       end)
 
       socket =
-        build_socket(current_user: %{id: "user-1", role: :member}, __live_component__: CompleteComponent)
+        build_socket(current_user: %User{id: "user-1"}, __live_component__: CompleteComponent)
 
       super_fn = fn _event, _params, socket -> {:noreply, socket} end
 
@@ -520,7 +523,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
       socket =
         build_socket(
-          current_user: %{id: "owner-1", role: :member},
+          current_user: %User{id: "owner-1"},
           item: %{id: "item-1", owner_id: "owner-1"},
           __live_component__: CompleteComponent
         )
@@ -539,7 +542,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
       socket =
         build_socket(
-          current_user: %{id: "other-user", role: :member},
+          current_user: %User{id: "other-user"},
           item: %{id: "item-1", owner_id: "owner-1"},
           __live_component__: CompleteComponent
         )
@@ -560,7 +563,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
 
       socket =
         build_socket(
-          current_user: %{id: "admin-1", role: :admin},
+          current_user: %User{id: "admin-1"},
           item: %{id: "item-1", owner_id: "someone-else"},
           __live_component__: CompleteComponent
         )
@@ -615,7 +618,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
     end
 
     test "raises error when event_mappings is missing" do
-      socket = build_socket(current_user: %{id: "user-1"}, __live_component__: MissingEventMappingsComponent)
+      socket = build_socket(current_user: %User{id: "user-1"}, __live_component__: MissingEventMappingsComponent)
       super_fn = fn _event, _params, socket -> {:noreply, socket} end
 
       expected_error = """
@@ -643,7 +646,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
     end
 
     test "raises error listing all missing keys when both are missing" do
-      socket = build_socket(current_user: %{id: "user-1"}, __live_component__: MissingBothKeysComponent)
+      socket = build_socket(current_user: %User{id: "user-1"}, __live_component__: MissingBothKeysComponent)
       super_fn = fn _event, _params, socket -> {:noreply, socket} end
 
       expected_error = """
@@ -836,6 +839,57 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
           def handle_event("view", _params, socket), do: {:noreply, socket}
         end
       end
+    end
+  end
+
+  describe "principal" do
+    test "prefers the component's current_scope over current_user" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, %Scope{user: %User{id: "scope-user"}} ->
+        ~CAP(read)
+      end)
+
+      socket =
+        build_socket(
+          current_scope: scope_fixture(%User{id: "scope-user"}),
+          current_user: %User{id: "other-user"},
+          __live_component__: __MODULE__.SimpleActionComponent
+        )
+
+      super_fn = fn _event, _params, socket -> {:noreply, socket} end
+
+      assert {:noreply, _socket} =
+               LiveComponentHooks.__authorize_event__(__MODULE__.SimpleActionComponent, "view", %{}, socket, super_fn)
+    end
+
+    test "an explicit nil current_scope is a visitor even when current_user is assigned" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, %Scope{kind: :anonymous} -> [] end)
+
+      socket =
+        build_socket(
+          current_scope: nil,
+          current_user: %User{id: "user-1"},
+          __live_component__: __MODULE__.SimpleActionComponent
+        )
+
+      super_fn = fn _event, _params, socket -> {:noreply, socket} end
+
+      log =
+        capture_log(fn ->
+          assert {:noreply, _socket} =
+                   LiveComponentHooks.__authorize_event__(__MODULE__.SimpleActionComponent, "view", %{}, socket, super_fn)
+        end)
+
+      assert log =~ "Authorization denied for component event"
+    end
+
+    test "falls back to current_user while a component has no current_scope" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, %Scope{user: %User{id: "user-1"}} -> ~CAP(read) end)
+
+      socket = build_socket(current_user: %User{id: "user-1"}, __live_component__: __MODULE__.SimpleActionComponent)
+      super_fn = fn _event, _params, socket -> {:noreply, socket} end
+
+      assert {:noreply, _socket} =
+               LiveComponentHooks.__authorize_event__(__MODULE__.SimpleActionComponent, "view", %{}, socket, super_fn)
     end
   end
 end

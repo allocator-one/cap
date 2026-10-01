@@ -58,7 +58,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
 
       required_capabilities ->
         case Helpers.fetch_authorized_context(
-               conn.assigns[:current_user],
+               Helpers.principal(conn),
                required_capabilities,
                context,
                [
@@ -91,7 +91,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
     Logger.warning("Authorization denied for controller action",
       denied_module: controller_module(conn),
       denied_action: action_name(conn),
-      user_id: conn.assigns[:current_user] && conn.assigns.current_user.id
+      user_id: Helpers.principal_user_id(conn)
     )
 
     case {Map.get(authz_config, :denial_response), Map.get(authz_config, :redirect_path)} do

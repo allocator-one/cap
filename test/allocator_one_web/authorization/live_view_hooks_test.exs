@@ -2,10 +2,13 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
   @moduledoc false
   use AllocatorOne.DataCase, async: false
 
+  import AllocatorOne.AccountsFixtures, only: [scope_fixture: 1]
   import AllocatorOne.Authorization.Cap, only: [sigil_CAP: 2]
   import ExUnit.CaptureLog
   import Mox
 
+  alias AllocatorOne.Accounts.Scope
+  alias AllocatorOne.Accounts.User
   alias AllocatorOne.Authorization.Capabilities.Mock, as: CapabilitiesMock
   alias AllocatorOneWeb.Authorization.LiveViewHooks
   alias AllocatorOneWeb.Authorization.UnmappedEvent
@@ -184,7 +187,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     @tag capture_log: true
     test "denies access for unauthenticated users (nil user)" do
-      expect(CapabilitiesMock, :get_user_capabilities, fn _context, nil ->
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, %Scope{kind: :anonymous} ->
         []
       end)
 
@@ -1111,7 +1114,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "other-user"}, live_action: :show]
+        [current_scope: scope_fixture(%User{id: "other-user"}), live_action: :show]
         |> build_socket()
         |> Map.put(:view, CompleteLiveViewExample)
 
@@ -1199,7 +1202,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     @tag capture_log: true
     test "denies message for unauthenticated users (nil user)" do
-      expect(CapabilitiesMock, :get_user_capabilities, fn _context, nil ->
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, %Scope{kind: :anonymous} ->
         []
       end)
 
@@ -2276,6 +2279,45 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
           end
         end
       end
+    end
+  end
+
+  describe "principal" do
+    test "hands the socket's current_scope to the capabilities adapter" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, %Scope{user: %User{id: "user-1"}} ->
+        ~CAP(read_items)
+      end)
+
+      socket =
+        [current_scope: scope_fixture(%User{id: "user-1"}), live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, __MODULE__.LiveViewWithAuthorize)
+
+      assert {:cont, _socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+    end
+
+    test "falls back to current_user while a socket has no current_scope assign" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, %Scope{user: %User{id: "user-1"}} ->
+        ~CAP(read_items)
+      end)
+
+      socket =
+        [current_user: %User{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, __MODULE__.LiveViewWithAuthorize)
+
+      assert {:cont, _socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+    end
+
+    test "an explicit nil current_scope is a visitor even when current_user is assigned" do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, %Scope{kind: :anonymous} -> ~CAP(read_items) end)
+
+      socket =
+        [current_scope: nil, current_user: %User{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.put(:view, __MODULE__.LiveViewWithAuthorize)
+
+      assert {:cont, _socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
     end
   end
 end

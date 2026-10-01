@@ -69,7 +69,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
 
       required_capabilities ->
         case helpers_module().fetch_authorized_context(
-               socket.assigns[:current_user],
+               helpers_module().principal(socket),
                required_capabilities,
                event_context,
                [
@@ -97,7 +97,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
   defp deny_event(socket) do
     Logger.warning("Authorization denied for component event",
       denied_module: socket.view,
-      user_id: socket.assigns[:current_user] && socket.assigns.current_user.id
+      user_id: helpers_module().principal_user_id(socket)
     )
 
     live_flash_module().notify(:error, gettext("You are not authorized to perform this action"))

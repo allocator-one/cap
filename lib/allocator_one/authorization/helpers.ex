@@ -1,6 +1,7 @@
 defmodule AllocatorOne.Authorization.Helpers do
   @moduledoc false
 
+  alias AllocatorOne.Accounts.Scope
   alias AllocatorOne.Accounts.User
   alias AllocatorOne.Authorization.Capabilities
 
@@ -10,8 +11,13 @@ defmodule AllocatorOne.Authorization.Helpers do
           | {:error, :missing_context, term()}
           | {:error, :missing_required_capabilities}
 
-  @spec fetch_authorized_context(User.t() | nil, map(), map(), list()) :: result()
-  def fetch_authorized_context(user, %{} = required_capabilities, %{} = context_fns, context_fn_args)
+  @doc """
+  Resolves each required context and checks the principal holds its
+  capabilities. `principal` is the request's `current_scope`; a `%User{}` or
+  `nil` still works through the deprecated compatibility path in `Capabilities`.
+  """
+  @spec fetch_authorized_context(Scope.t() | User.t() | nil, map(), map(), list()) :: result()
+  def fetch_authorized_context(principal, %{} = required_capabilities, %{} = context_fns, context_fn_args)
       when map_size(required_capabilities) > 0 do
     results =
       Enum.reduce_while(required_capabilities, {%{}, %{}}, fn
@@ -19,7 +25,7 @@ defmodule AllocatorOne.Authorization.Helpers do
           case Map.fetch(context_fns, key) do
             {:ok, context_fn} ->
               context = apply(context_fn, context_fn_args)
-              current_capabilities = Capabilities.get_user_capabilities(context, user)
+              current_capabilities = Capabilities.get_user_capabilities(context, principal)
 
               if Enum.all?(required_capabilities, &Capabilities.has_capability?(&1, current_capabilities)) do
                 {:cont, {Map.put(contexts, key, context), Map.put(context_capabilities, key, current_capabilities)}}
@@ -37,10 +43,34 @@ defmodule AllocatorOne.Authorization.Helpers do
     end
   end
 
-  def fetch_authorized_context(_user, %{} = required_capabilities, %{} = _context_fns, _context_fn_args)
+  def fetch_authorized_context(_principal, %{} = required_capabilities, %{} = _context_fns, _context_fn_args)
       when map_size(required_capabilities) == 0, do: {:error, :missing_required_capabilities}
 
-  def fetch_authorized_context(_user, _required_capabilities, _context_fns, _context_fn_args), do: {:error, :unauthorized}
+  def fetch_authorized_context(_principal, _required_capabilities, _context_fns, _context_fn_args),
+    do: {:error, :unauthorized}
+
+  @doc """
+  The principal the enforcement modules authorize: the conn's or socket's
+  `current_scope` when the boundary assigned one (an explicit `nil` included,
+  which `Capabilities` treats as a visitor), otherwise the legacy
+  `current_user`. The fallback is the deprecated compatibility path for
+  surfaces that have not received a scope yet (LiveComponents until IO-13965);
+  IO-13978 removes it.
+  """
+  @spec principal(%{assigns: map()}) :: Scope.t() | User.t() | nil
+  def principal(%{assigns: %{current_scope: scope}}), do: scope
+  def principal(%{assigns: assigns}), do: Map.get(assigns, :current_user)
+
+  @doc "The id of the principal's user, for denial logs. `nil` for a visitor."
+  @spec principal_user_id(%{assigns: map()}) :: term() | nil
+  def principal_user_id(conn_or_socket) do
+    case principal(conn_or_socket) do
+      %Scope{user: %{id: id}} -> id
+      %Scope{} -> nil
+      %{id: id} -> id
+      _other -> nil
+    end
+  end
 
   @doc """
   Gets authorization config from a module's `authorize/0` callback.
