@@ -13,6 +13,10 @@ defmodule AllocatorOneWeb.Authorization.AuthorizeCoverageTest do
 
   alias AllocatorOneWeb.Authorization.AuthorizeExceptions
 
+  # A new LiveView, controller or component anywhere can trip it, so every
+  # scoped PR run includes it.
+  @moduletag :guard
+
   @router AllocatorOneWeb.Router
 
   setup_all do
@@ -89,10 +93,13 @@ defmodule AllocatorOneWeb.Authorization.AuthorizeCoverageTest do
         do: plug
   end
 
+  # A LiveComponent compiled from test/support is a test host, not product
+  # code anyone can reach.
   defp event_components(beams) do
-    for {module, %{behaviours: behaviours, exports: exports}} <- beams,
+    for {module, %{behaviours: behaviours, exports: exports, source: source}} <- beams,
         Phoenix.LiveComponent in behaviours,
         {:handle_event, 3} in exports,
+        not String.contains?(source, "/test/support/"),
         do: module
   end
 
@@ -125,12 +132,13 @@ defmodule AllocatorOneWeb.Authorization.AuthorizeCoverageTest do
   end
 
   defp beam_info(path) when is_list(path) do
-    {:ok, {module, chunks}} = :beam_lib.chunks(path, [:exports, :attributes])
+    {:ok, {module, chunks}} = :beam_lib.chunks(path, [:exports, :attributes, :compile_info])
 
     {module,
      %{
        exports: Keyword.fetch!(chunks, :exports),
-       behaviours: chunks |> Keyword.fetch!(:attributes) |> Keyword.get_values(:behaviour) |> List.flatten()
+       behaviours: chunks |> Keyword.fetch!(:attributes) |> Keyword.get_values(:behaviour) |> List.flatten(),
+       source: chunks |> Keyword.fetch!(:compile_info) |> Keyword.get(:source, ~c"") |> List.to_string()
      }}
   end
 end
