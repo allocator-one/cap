@@ -288,9 +288,8 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
           :skip                                        # To skip authorization
         end
 
-    Or add a catch-all clause:
-
-        defp info_mapping(_), do: :skip
+    Map each message explicitly; a catch-all clause would skip authorization for
+    every message the LiveView handles later (docs/rules/authorization.md).
     """
   end
 end

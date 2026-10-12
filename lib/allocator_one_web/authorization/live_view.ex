@@ -54,7 +54,6 @@ defmodule AllocatorOneWeb.Authorization.LiveView do
       end
 
       defp info_mapping({:item_updated, _item}), do: %{default: ~CAP(read)}
-      defp info_mapping(_), do: :skip
 
   ## Options
 
