@@ -1,5 +1,6 @@
 defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
   @moduledoc false
+  # Adapter boundary: asserts the hooks' calls into a swapped global capabilities adapter.
   use AllocatorOne.DataCase, async: false
 
   import AllocatorOne.AccountsFixtures, only: [scope_fixture: 1]
