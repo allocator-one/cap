@@ -323,6 +323,8 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
 
   @router_module Module.concat(["AllocatorOneWeb", "Router"])
 
+  # Test-only on purpose (IO-16330): a router chosen by config or module could
+  # lack this module's routes, and validation would then pass vacuously.
   if Mix.env() == :test do
     defp router_module do
       Application.get_env(
