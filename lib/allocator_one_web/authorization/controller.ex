@@ -40,7 +40,9 @@ defmodule AllocatorOneWeb.Authorization.Controller do
     `level` must be one of `:error`, `:warning`, `:info`, `:success`.
     If not provided, returns 404.
   - `assigns_key` - Optional. The key under which context values are assigned. Defaults to `:authz`.
-  - `denial_response` - Optional. Set to `:json` for a stable JSON 404 response.
+  - `denial_response` - Optional. Set to `:json` for a stable JSON 404 response, or
+    `{:json, :forbidden}` for a JSON 403 where an API's contract answers unknown and
+    forbidden records alike with 403 (the iOS data room API).
 
   ## Context Functions
 
@@ -101,7 +103,7 @@ defmodule AllocatorOneWeb.Authorization.Controller do
           required(:context) => %{atom() => function()},
           required(:action_mappings) => %{atom() => :skip | %{atom() => capabilities()}},
           optional(:redirect_path) => redirect_path_fn() | String.t(),
-          optional(:denial_response) => :json,
+          optional(:denial_response) => :json | {:json, :forbidden},
           optional(:assigns_key) => atom()
         }
 

@@ -101,6 +101,13 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
         |> json(%{error: "not_found"})
         |> halt()
 
+      # The JSON 403 every other forbidden API answer renders (`ErrorJSON`).
+      {{:json, :forbidden}, _redirect_path} ->
+        conn
+        |> put_format("json")
+        |> AllocatorOneWeb.ErrorHTML.render_error(:forbidden)
+        |> halt()
+
       {_, nil} ->
         conn
         |> put_resp_content_type("text/plain")

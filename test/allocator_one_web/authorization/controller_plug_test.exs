@@ -613,6 +613,45 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
     end
   end
 
+  # An API whose contract answers unknown and forbidden records alike with 403
+  # (the iOS data room API, IO-18395).
+  describe "JSON forbidden denial response" do
+    defmodule JSONForbiddenDenialController do
+      use AllocatorOneWeb, :controller
+
+      @impl true
+      def authorize do
+        %{
+          context: %{
+            default: fn _action, conn, _params -> %{user: conn.assigns[:current_user]} end
+          },
+          denial_response: {:json, :forbidden},
+          action_mappings: %{show: %{default: ~CAP(write)}}
+        }
+      end
+    end
+
+    @tag capture_log: true
+    test "returns the API's JSON 403 without redirecting or disclosing the resource", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        ~CAP(read)
+      end)
+
+      conn =
+        conn
+        |> Map.put(:params, %{"id" => "private-resource"})
+        |> build_conn_with_controller(JSONForbiddenDenialController, :show, current_user: %{id: "user-1"})
+
+      result = ControllerPlug.call(conn, [])
+
+      assert result.halted
+      assert result.status == 403
+      assert ["application/json; charset=utf-8"] = Plug.Conn.get_resp_header(result, "content-type")
+      assert %{"error" => "forbidden"} = JSON.decode!(result.resp_body)
+      refute result.resp_body =~ "private-resource"
+    end
+  end
+
   describe "context function returns map which is assigned to conn" do
     defmodule AssignMapController do
       use AllocatorOneWeb, :controller
