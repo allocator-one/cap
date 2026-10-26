@@ -49,7 +49,7 @@ defmodule AllocatorOneWeb.Authorization.AuthorizeCoverageTest do
 
   test "every LiveComponent that handles events declares authorize/0 or is a listed exception", ctx do
     components = event_components(ctx.beams)
-    assert AllocatorOneWeb.Components.NewUI.NotificationMenu in components
+    assert AllocatorOneWeb.Components.UI.NotificationMenu in components
 
     unlisted = unlisted(components, ctx)
 
