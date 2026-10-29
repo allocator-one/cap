@@ -180,6 +180,11 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
     end
   end
 
+  # Also used by components that check their own capabilities per event
+  # (`CompanySearchComponent`), so the denial reads the same everywhere.
+  @doc false
+  def __deny_event__(socket), do: deny_event(socket)
+
   defp deny_event(socket) do
     Logger.warning("Authorization denied for component event",
       denied_module: socket.view,
