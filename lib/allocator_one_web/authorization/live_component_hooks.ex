@@ -98,12 +98,15 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
 
   @doc false
   def __put_scope__(module, assigns, socket, validate?) do
-    cond do
-      Map.has_key?(assigns, :current_scope) -> Phoenix.Component.assign(socket, :current_scope, assigns.current_scope)
-      Map.has_key?(socket.assigns, :current_scope) -> socket
-      validate? -> raise_missing_scope(module)
-      true -> socket
-    end
+    socket =
+      cond do
+        Map.has_key?(assigns, :current_scope) -> Phoenix.Component.assign(socket, :current_scope, assigns.current_scope)
+        Map.has_key?(socket.assigns, :current_scope) -> socket
+        validate? -> raise_missing_scope(module)
+        true -> socket
+      end
+
+    universe_access_hook_module().attach_component_guards(socket)
   end
 
   defp raise_missing_scope(module) do
@@ -228,6 +231,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
   defp helpers_module, do: Module.concat(["AllocatorOne", "Authorization", "Helpers"])
   defp live_flash_module, do: Module.concat(["AllocatorOneWeb", "LiveFlash"])
   defp unmapped_event_module, do: Module.concat(["AllocatorOneWeb", "Authorization", "UnmappedEvent"])
+  defp universe_access_hook_module, do: Module.concat(["AllocatorOneWeb", "Universe", "AccessHook"])
 
   defp raise_missing_config_keys(module, missing_keys) do
     missing_list = Enum.map_join(missing_keys, ", ", &inspect/1)
