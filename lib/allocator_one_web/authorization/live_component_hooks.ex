@@ -70,7 +70,9 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
                 unquote(validate?)
               )
 
-            super(assigns, socket)
+            AllocatorOneWeb.Authorization.LiveComponentHooks.__update__(assigns, socket, fn socket ->
+              super(assigns, socket)
+            end)
           end
         end
       else
@@ -85,7 +87,26 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
                 unquote(validate?)
               )
 
-            {:ok, Phoenix.Component.assign(socket, assigns)}
+            AllocatorOneWeb.Authorization.LiveComponentHooks.__update__(assigns, socket, fn socket ->
+              {:ok, Phoenix.Component.assign(socket, assigns)}
+            end)
+          end
+        end
+      end
+
+    batch_update_hook =
+      if Module.defines?(env.module, {:update_many, 1}) do
+        quote do
+          defoverridable update_many: 1
+
+          @impl Phoenix.LiveComponent
+          def update_many(assigns_sockets) do
+            AllocatorOneWeb.Authorization.LiveComponentHooks.__update_many__(
+              __MODULE__,
+              assigns_sockets,
+              unquote(validate?),
+              &super/1
+            )
           end
         end
       end
@@ -93,6 +114,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
     quote do
       unquote(event_hook)
       unquote(update_hook)
+      unquote(batch_update_hook)
     end
   end
 
@@ -106,7 +128,21 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
         true -> socket
       end
 
-    universe_access_hook_module().attach_component_guards(socket)
+    universe_access_hook_module().attach_component_guards(socket, module)
+  end
+
+  @doc false
+  def __update__(assigns, socket, callback),
+    do: universe_access_hook_module().guard_component_update(assigns, socket, callback)
+
+  @doc false
+  def __update_many__(module, assigns_sockets, validate?, callback) do
+    assigns_sockets =
+      Enum.map(assigns_sockets, fn {assigns, socket} ->
+        {assigns, __put_scope__(module, assigns, socket, validate?)}
+      end)
+
+    universe_access_hook_module().guard_component_updates(assigns_sockets, callback)
   end
 
   defp raise_missing_scope(module) do
