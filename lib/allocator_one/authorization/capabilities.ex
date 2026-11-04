@@ -49,7 +49,7 @@ defmodule AllocatorOne.Authorization.Capabilities do
 
     get_user_capabilities(%Fund{} = fund, %User{} = user) do
       [
-        deferred(~CAP(view_fund_profile), fn -> Funds.invited_to_fund?(fund, user) end)
+        deferred(~CAP(view_fund_profile), fn -> Funds.invited_to_fund?(AllocatorOne.Accounts.ScopeBuilder.for_principal(user), fund) end)
       ]
     end
 
