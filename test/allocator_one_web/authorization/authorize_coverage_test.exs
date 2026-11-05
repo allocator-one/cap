@@ -20,7 +20,7 @@ defmodule AllocatorOneWeb.Authorization.AuthorizeCoverageTest do
   @router AllocatorOneWeb.Router
 
   # Every failure message points at these, so a PR author knows what to edit and read.
-  @exceptions_file "test/support/authorization/authorize_exceptions.ex"
+  @exceptions_dir "test/support/authorization/authorize_exceptions"
   @coverage_rule "docs/rules/authorization.md#coverage-guard"
 
   setup_all do
@@ -34,7 +34,7 @@ defmodule AllocatorOneWeb.Authorization.AuthorizeCoverageTest do
     unlisted = unlisted(views, ctx)
 
     assert unlisted == [],
-           "Give these routed LiveViews authorize/0, or list them with a category and reason in #{@exceptions_file}. #{see_rule()}: #{inspect(unlisted)}"
+           "Give these routed LiveViews authorize/0, or list them with a category and reason in an area file of #{@exceptions_dir}. #{see_rule()}: #{inspect(unlisted)}"
   end
 
   test "every routed controller declares authorize/0 or is a listed exception", ctx do
@@ -44,7 +44,7 @@ defmodule AllocatorOneWeb.Authorization.AuthorizeCoverageTest do
     unlisted = unlisted(controllers, ctx)
 
     assert unlisted == [],
-           "Give these routed controllers authorize/0, or list them with a category and reason in #{@exceptions_file}. #{see_rule()}: #{inspect(unlisted)}"
+           "Give these routed controllers authorize/0, or list them with a category and reason in an area file of #{@exceptions_dir}. #{see_rule()}: #{inspect(unlisted)}"
   end
 
   test "every LiveComponent that handles events declares authorize/0 or is a listed exception", ctx do
@@ -54,7 +54,7 @@ defmodule AllocatorOneWeb.Authorization.AuthorizeCoverageTest do
     unlisted = unlisted(components, ctx)
 
     assert unlisted == [],
-           "Give these LiveComponents authorize/0, or list them with a category and reason in #{@exceptions_file}. #{see_rule()}: #{inspect(unlisted)}"
+           "Give these LiveComponents authorize/0, or list them with a category and reason in an area file of #{@exceptions_dir}. #{see_rule()}: #{inspect(unlisted)}"
   end
 
   test "every exception is still needed", ctx do
@@ -66,18 +66,18 @@ defmodule AllocatorOneWeb.Authorization.AuthorizeCoverageTest do
           do: module
 
     assert stale == [],
-           "These modules declare authorize/0 now, or are no longer routed. Remove their lines from #{@exceptions_file}. #{see_rule()}: #{inspect(Enum.sort(stale))}"
+           "These modules declare authorize/0 now, or are no longer routed. Remove their entries from the area files of #{@exceptions_dir}. #{see_rule()}: #{inspect(Enum.sort(stale))}"
   end
 
   test "every exception has a known category and a reason", ctx do
     for {module, exception} <- ctx.exceptions do
       assert AuthorizeExceptions.valid?(exception),
-             "Give #{inspect(module)} a known category and a reason (a :gap names its issue) in #{@exceptions_file}. #{see_rule()}: #{inspect(exception)}"
+             "Give #{inspect(module)} a known category and a reason (a :gap names its issue) in an area file of #{@exceptions_dir}. #{see_rule()}: #{inspect(exception)}"
     end
   end
 
-  test "the exceptions file named in failure messages exists" do
-    assert File.regular?(@exceptions_file)
+  test "the exceptions directory named in failure messages holds the area files" do
+    assert [_ | _] = Path.wildcard(Path.join(@exceptions_dir, "*.exs"))
   end
 
   defp unlisted(modules, ctx) do
