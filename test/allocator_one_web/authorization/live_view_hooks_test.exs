@@ -135,6 +135,24 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       assert %{id: id} = hd(hooks)
       assert id == :authorization_handle_params
     end
+
+    # Phoenix raises on a `:handle_params` hook in a LiveView nested with
+    # `live_render/3`, which never receives params: the mount check is its only one.
+    @tag capture_log: true
+    test "checks a nested LiveView on mount without attaching a handle_params hook" do
+      socket =
+        [current_user: %{id: "user-1"}, live_action: :index]
+        |> build_socket()
+        |> Map.merge(%{view: LiveViewWithAuthorize, parent_pid: self()})
+
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user -> [] end)
+      assert {:halt, %{redirected: {:redirect, _to}}} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user -> ~CAP(read_items) end)
+      assert {:cont, returned_socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
+      assert returned_socket.private.lifecycle.handle_params == []
+      assert [%{id: :authorization_handle_event}] = returned_socket.private.lifecycle.handle_event
+    end
   end
 
   describe "live_action_mappings with capabilities" do

@@ -26,7 +26,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
       with {:cont, socket} <- handle_params_hook(authz_config, params, nil, socket) do
         socket =
           socket
-          |> attach_hook(:authorization_handle_params, :handle_params, &handle_params_hook(authz_config, &1, &2, &3))
+          |> attach_params_hook(authz_config)
           |> attach_hook(:authorization_handle_event, :handle_event, &handle_event_hook(authz_config, &1, &2, &3))
           |> attach_hook(:authorization_handle_info, :handle_info, &handle_info_hook(authz_config, &1, &2))
 
@@ -36,6 +36,14 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
       {:cont, socket}
     end
   end
+
+  # A LiveView nested with `live_render/3` (it has a parent) never receives
+  # params, and Phoenix raises on a `:handle_params` hook there: the check on
+  # mount above is its only one.
+  defp attach_params_hook(%{parent_pid: parent_pid} = socket, _authz_config) when is_pid(parent_pid), do: socket
+
+  defp attach_params_hook(socket, authz_config),
+    do: attach_hook(socket, :authorization_handle_params, :handle_params, &handle_params_hook(authz_config, &1, &2, &3))
 
   defp handle_params_hook(authz_config, params, uri, socket) do
     case Map.get(authz_config, :live_action_mappings) do
