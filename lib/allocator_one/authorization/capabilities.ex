@@ -90,6 +90,20 @@ defmodule AllocatorOne.Authorization.Capabilities do
   end
 
   @doc """
+  The capabilities the scope's principal holds on each of many jobs, as a map of job
+  id to capabilities. Same rules as `get_user_capabilities/2` on a job, batched for
+  list pages. An adapter without the batched form is asked per job.
+  """
+  @spec get_jobs_capabilities([AllocatorOne.WorkInVenture.Job.t()], Scope.t()) :: %{binary() => user_capabilities()}
+  def get_jobs_capabilities(jobs, %Scope{} = scope) do
+    adapter = adapter()
+
+    if Code.ensure_loaded?(adapter) and function_exported?(adapter, :get_jobs_capabilities, 2),
+      do: adapter.get_jobs_capabilities(jobs, scope),
+      else: Map.new(jobs, &{&1.id, get_user_capabilities(&1, scope)})
+  end
+
+  @doc """
   Checks whether the given capability is in the list of current capabilities.
   """
   @spec has_capability?(Capability.t(), user_capabilities()) :: boolean()
