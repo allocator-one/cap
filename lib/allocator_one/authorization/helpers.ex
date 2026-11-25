@@ -2,6 +2,7 @@ defmodule AllocatorOne.Authorization.Helpers do
   @moduledoc false
 
   alias AllocatorOne.Accounts.Scope
+  alias AllocatorOne.Accounts.ScopeBuilder
   alias AllocatorOne.Accounts.User
   alias AllocatorOne.Authorization.Capabilities
 
@@ -25,7 +26,7 @@ defmodule AllocatorOne.Authorization.Helpers do
           case Map.fetch(context_fns, key) do
             {:ok, context_fn} ->
               context = apply(context_fn, context_fn_args)
-              current_capabilities = Capabilities.get_user_capabilities(context, principal)
+              current_capabilities = Capabilities.get_user_capabilities(context, capability_principal(principal))
 
               if Enum.all?(required_capabilities, &Capabilities.has_capability?(&1, current_capabilities)) do
                 {:cont, {Map.put(contexts, key, context), Map.put(context_capabilities, key, current_capabilities)}}
@@ -119,4 +120,13 @@ defmodule AllocatorOne.Authorization.Helpers do
 
     {[{redirect_type, redirect_to}], custom_flash}
   end
+
+  defp capability_principal(principal)
+       when is_nil(principal) or is_struct(principal, Scope) or is_struct(principal, User),
+       do: ScopeBuilder.ensure_scope(principal)
+
+  # The plain-map stand-ins tests put in `current_user` for a mocked adapter
+  # are passed on unchanged, as Capabilities' deprecated clause does, until
+  # IO-13978 retires both.
+  defp capability_principal(principal), do: principal
 end
