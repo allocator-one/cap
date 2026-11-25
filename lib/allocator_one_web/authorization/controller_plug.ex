@@ -70,6 +70,8 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
           {:ok, contexts, current_capabilities} ->
             SentryContext.set_capabilities_context(current_capabilities)
 
+            conn = notify_authorized_action(authz_config, conn, action, contexts, required_capabilities)
+
             assigns_key = Map.get(authz_config, :assigns_key, :authz)
             assign(conn, assigns_key, contexts)
 
@@ -84,6 +86,18 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
           _ ->
             deny_access(authz_config, conn)
         end
+    end
+  end
+
+  # An optional `:authorized_action` callback in `authorize/0` (`fn conn, action,
+  # contexts, required_capabilities -> conn end`) runs once an action passed its
+  # check and returns the conn, so a door can register what to record about the
+  # authorized request, for instance once its response is known (the org admin
+  # audit of a data room space, IO-24469).
+  defp notify_authorized_action(authz_config, conn, action, contexts, required_capabilities) do
+    case Map.get(authz_config, :authorized_action) do
+      callback when is_function(callback, 4) -> callback.(conn, action, contexts, required_capabilities)
+      _none -> conn
     end
   end
 

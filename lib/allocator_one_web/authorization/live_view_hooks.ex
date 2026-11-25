@@ -134,7 +134,8 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
           )
 
         case result do
-          {:ok, _contexts, _current_capabilities} ->
+          {:ok, contexts, _current_capabilities} ->
+            notify_authorized_event(authz_config, socket, event, contexts, required_capabilities)
             {:cont, socket}
 
           {:error, :missing_required_capabilities} ->
@@ -149,6 +150,17 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
 
       :error ->
         raise_missing_event_mapping(socket.view, event, event_mappings)
+    end
+  end
+
+  # An optional `:authorized_event` callback in `authorize/0` (`fn socket, event,
+  # contexts, required_capabilities -> any end`) runs once an event passed its
+  # check, so a page can record what an authorized caller is about to do (the
+  # org admin audit of a data room space, IO-24469).
+  defp notify_authorized_event(authz_config, socket, event, contexts, required_capabilities) do
+    case Map.get(authz_config, :authorized_event) do
+      callback when is_function(callback, 4) -> callback.(socket, event, contexts, required_capabilities)
+      _none -> :ok
     end
   end
 

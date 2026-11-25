@@ -136,7 +136,8 @@ defmodule AllocatorOneWeb.Authorization.LiveView do
           optional(:event_mappings) => %{String.t() => :skip | %{atom() => capabilities()}},
           optional(:info_context) => %{atom() => function()},
           optional(:info_mapping) => (term() -> :skip | %{atom() => capabilities()}),
-          optional(:assigns_key) => atom()
+          optional(:assigns_key) => atom(),
+          optional(:authorized_event) => (term(), String.t(), map(), map() -> any())
         }
 
   @callback authorize() :: authorization_config()
