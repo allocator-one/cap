@@ -13,11 +13,13 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
   alias AllocatorOne.Authorization.Helpers
   alias AllocatorOneWeb.Authorization.UnmappedEvent
   alias AllocatorOneWeb.SentryContext
+  alias AllocatorOneWeb.TokenLink
 
   require Logger
 
-  def on_mount(:default, params, _session, socket) do
+  def on_mount(:default, params, session, socket) do
     live_view_module = socket.view
+    socket = TokenLink.assign_session_token(socket, session)
 
     authz_config = Helpers.get_authz_config(live_view_module)
 
