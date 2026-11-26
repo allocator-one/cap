@@ -125,7 +125,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
         ~CAP(read_items)
       end)
 
-      socket = build_socket(current_user: %{id: "user-1"}, live_action: :index)
+      socket = build_socket(current_user: %User{id: "user-1"}, live_action: :index)
       socket = %{socket | view: LiveViewWithAuthorize}
 
       assert {:cont, returned_socket} = LiveViewHooks.on_mount(:default, %{}, %{}, socket)
@@ -141,7 +141,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
     @tag capture_log: true
     test "checks a nested LiveView on mount without attaching a handle_params hook" do
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.merge(%{view: LiveViewWithAuthorize, parent_pid: self()})
 
@@ -180,7 +180,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, SimpleActionLiveView)
 
@@ -195,7 +195,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :new]
+        [current_user: %User{id: "user-1"}, live_action: :new]
         |> build_socket()
         |> Map.put(:view, SimpleActionLiveView)
 
@@ -222,7 +222,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "raises error when live_action is not in mappings" do
       socket =
-        [current_user: %{id: "user-1"}, live_action: :edit]
+        [current_user: %User{id: "user-1"}, live_action: :edit]
         |> build_socket()
         |> Map.put(:view, SimpleActionLiveView)
 
@@ -265,7 +265,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
     test "skips authorization when live_action mapping is :skip" do
       # No expect needed - :skip bypasses capability check
       socket =
-        [current_user: %{id: "user-1"}, live_action: :admin]
+        [current_user: %User{id: "user-1"}, live_action: :admin]
         |> build_socket()
         |> Map.put(:view, SkipLiveActionLiveView)
 
@@ -305,7 +305,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-123"}, live_action: :show]
+        [current_user: %User{id: "user-123"}, live_action: :show]
         |> build_socket()
         |> Map.put(:view, ContextAssignLiveView)
 
@@ -327,7 +327,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "other-user"}, live_action: :edit]
+        [current_user: %User{id: "other-user"}, live_action: :edit]
         |> build_socket()
         |> Map.put(:view, ContextAssignLiveView)
 
@@ -362,7 +362,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, EventSimpleActionLiveView)
 
@@ -378,7 +378,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, EventSimpleActionLiveView)
 
@@ -390,7 +390,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "raises error when event is not in mappings" do
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, EventSimpleActionLiveView)
 
@@ -438,7 +438,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "skips authorization when event mapping is :skip" do
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, SkipEventLiveView)
 
@@ -477,7 +477,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-123"}, live_action: :show]
+        [current_user: %User{id: "user-123"}, live_action: :show]
         |> build_socket()
         |> Map.put(:view, EventResourceLiveView)
 
@@ -493,7 +493,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "other-user"}, live_action: :show]
+        [current_user: %User{id: "other-user"}, live_action: :show]
         |> build_socket()
         |> Map.put(:view, EventResourceLiveView)
 
@@ -529,7 +529,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, CustomRedirectLiveView)
 
@@ -562,7 +562,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, FunctionStringRedirectLiveView)
 
@@ -614,7 +614,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, TupleRedirectTwoArityLiveView)
 
@@ -630,7 +630,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, TupleRedirectZeroArityLiveView)
 
@@ -665,7 +665,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, ExternalTupleRedirectLiveView)
 
@@ -698,7 +698,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, InfoLevelTupleRedirectLiveView)
 
@@ -732,7 +732,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, WarningLevelTupleRedirectLiveView)
 
@@ -765,7 +765,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, SuccessLevelTupleRedirectLiveView)
 
@@ -798,7 +798,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, MalformedTupleRedirectLiveView)
 
@@ -831,7 +831,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, InvalidLevelTupleRedirectLiveView)
 
@@ -866,7 +866,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, ZeroArityRedirectLiveView)
 
@@ -904,7 +904,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :show]
+        [current_user: %User{id: "user-1"}, live_action: :show]
         |> build_socket()
         |> Map.put(:view, AssignMapLiveView)
 
@@ -963,7 +963,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-123"}, live_action: :edit]
+        [current_user: %User{id: "user-123"}, live_action: :edit]
         |> build_socket()
         |> Map.put(:view, MultipleContextsLiveView)
 
@@ -996,7 +996,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-123"}, live_action: :edit]
+        [current_user: %User{id: "user-123"}, live_action: :edit]
         |> build_socket()
         |> Map.put(:view, MultipleContextsLiveView)
 
@@ -1014,7 +1014,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-456"}, live_action: :edit]
+        [current_user: %User{id: "user-456"}, live_action: :edit]
         |> build_socket()
         |> Map.put(:view, MultipleContextsLiveView)
 
@@ -1071,7 +1071,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, CompleteLiveViewExample)
 
@@ -1086,7 +1086,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :new]
+        [current_user: %User{id: "user-1"}, live_action: :new]
         |> build_socket()
         |> Map.put(:view, CompleteLiveViewExample)
 
@@ -1101,7 +1101,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "owner-1"}, live_action: :show]
+        [current_user: %User{id: "owner-1"}, live_action: :show]
         |> build_socket()
         |> Map.put(:view, CompleteLiveViewExample)
 
@@ -1119,7 +1119,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "owner-1"}, live_action: :show]
+        [current_user: %User{id: "owner-1"}, live_action: :show]
         |> build_socket()
         |> Map.put(:view, CompleteLiveViewExample)
 
@@ -1156,7 +1156,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "admin-1", is_admin: true}, live_action: :edit]
+        [current_user: %User{id: "admin-1", is_admin: true}, live_action: :edit]
         |> build_socket()
         |> Map.put(:view, CompleteLiveViewExample)
 
@@ -1194,7 +1194,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, InfoSimpleActionLiveView)
 
@@ -1209,7 +1209,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, InfoSimpleActionLiveView)
 
@@ -1278,7 +1278,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-123"}, live_action: :show]
+        [current_user: %User{id: "user-123"}, live_action: :show]
         |> build_socket()
         |> Map.put(:view, InfoResourceLiveView)
 
@@ -1295,7 +1295,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "other-user"}, live_action: :show]
+        [current_user: %User{id: "other-user"}, live_action: :show]
         |> build_socket()
         |> Map.put(:view, InfoResourceLiveView)
 
@@ -1312,7 +1312,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "admin-1", is_admin: true}, live_action: :show]
+        [current_user: %User{id: "admin-1", is_admin: true}, live_action: :show]
         |> build_socket()
         |> Map.put(:view, InfoResourceLiveView)
 
@@ -1344,7 +1344,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "raises helpful error when no clause matches message" do
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, InfoMissingClauseLiveView)
 
@@ -1398,7 +1398,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "reraises FunctionClauseError from inner function calls" do
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, InfoInnerErrorLiveView)
 
@@ -1435,7 +1435,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, NoInfoMappingLiveView)
 
@@ -1471,7 +1471,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, InfoCustomRedirectLiveView)
 
@@ -1522,7 +1522,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, InfoVariousShapesLiveView)
 
@@ -1536,7 +1536,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, InfoVariousShapesLiveView)
 
@@ -1550,7 +1550,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, InfoVariousShapesLiveView)
 
@@ -1564,7 +1564,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, InfoVariousShapesLiveView)
 
@@ -1578,7 +1578,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, InfoVariousShapesLiveView)
 
@@ -1592,7 +1592,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, InfoVariousShapesLiveView)
 
@@ -1656,7 +1656,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "owner-1"}, live_action: :show]
+        [current_user: %User{id: "owner-1"}, live_action: :show]
         |> build_socket()
         |> Map.put(:view, CompleteInfoLiveViewExample)
 
@@ -1673,7 +1673,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "other-user"}, live_action: :show]
+        [current_user: %User{id: "other-user"}, live_action: :show]
         |> build_socket()
         |> Map.put(:view, CompleteInfoLiveViewExample)
 
@@ -1689,7 +1689,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "admin-1", is_admin: true}, live_action: :show]
+        [current_user: %User{id: "admin-1", is_admin: true}, live_action: :show]
         |> build_socket()
         |> Map.put(:view, CompleteInfoLiveViewExample)
 
@@ -1705,7 +1705,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, CompleteInfoLiveViewExample)
 
@@ -1719,7 +1719,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, CompleteInfoLiveViewExample)
 
@@ -1752,7 +1752,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: :index]
+        [current_user: %User{id: "user-1"}, live_action: :index]
         |> build_socket()
         |> Map.put(:view, CapabilitiesAssignLiveView)
 
@@ -1795,7 +1795,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: nil]
+        [current_user: %User{id: "user-1"}, live_action: nil]
         |> build_socket()
         |> Map.put(:view, NilLiveActionLiveView)
 
@@ -1810,7 +1810,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
       end)
 
       socket =
-        [current_user: %{id: "user-1"}, live_action: nil]
+        [current_user: %User{id: "user-1"}, live_action: nil]
         |> build_socket()
         |> Map.put(:view, NilLiveActionLiveView)
 
@@ -1838,7 +1838,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooksTest do
 
     test "raises error when live_action is nil and no mapping exists" do
       socket =
-        [current_user: %{id: "user-1"}, live_action: nil]
+        [current_user: %User{id: "user-1"}, live_action: nil]
         |> build_socket()
         |> Map.put(:view, NoNilMappingLiveView)
 

@@ -85,7 +85,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
         ~CAP(read)
       end)
 
-      conn = build_conn_with_controller(conn, SimpleActionController, :index, current_user: %{id: "user-1"})
+      conn = build_conn_with_controller(conn, SimpleActionController, :index, current_user: %User{id: "user-1"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -98,7 +98,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
         ~CAP(read)
       end)
 
-      conn = build_conn_with_controller(conn, SimpleActionController, :create, current_user: %{id: "user-1"})
+      conn = build_conn_with_controller(conn, SimpleActionController, :create, current_user: %User{id: "user-1"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -123,7 +123,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
     end
 
     test "raises error when action is not in mappings", %{conn: conn} do
-      conn = build_conn_with_controller(conn, SimpleActionController, :update, current_user: %{id: "user-1"})
+      conn = build_conn_with_controller(conn, SimpleActionController, :update, current_user: %User{id: "user-1"})
 
       expected_error = """
       No authorization mapping for action :update in AllocatorOneWeb.Authorization.ControllerPlugTest.SimpleActionController.
@@ -167,7 +167,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
     end
 
     test "skips authorization when action mapping is :skip", %{conn: conn} do
-      conn = build_conn_with_controller(conn, SkipActionController, :health, current_user: %{id: "user-1"})
+      conn = build_conn_with_controller(conn, SkipActionController, :health, current_user: %User{id: "user-1"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -208,7 +208,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       conn =
         conn
         |> Map.put(:params, %{"id" => "resource-1"})
-        |> build_conn_with_controller(FetcherController, :show, current_user: %{id: "user-123", role: :member})
+        |> build_conn_with_controller(FetcherController, :show, current_user: %User{id: "user-123"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -226,7 +226,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       conn =
         conn
         |> Map.put(:params, %{"id" => "resource-1"})
-        |> build_conn_with_controller(FetcherController, :update, current_user: %{id: "other-user", role: :member})
+        |> build_conn_with_controller(FetcherController, :update, current_user: %User{id: "other-user"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -258,7 +258,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
         ~CAP(read)
       end)
 
-      conn = build_conn_with_controller(conn, CustomRedirectController, :index, current_user: %{id: "user-1"})
+      conn = build_conn_with_controller(conn, CustomRedirectController, :index, current_user: %User{id: "user-1"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -289,7 +289,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       end)
 
       conn =
-        build_conn_with_controller(conn, FunctionStringRedirectController, :index, current_user: %{id: "user-1"})
+        build_conn_with_controller(conn, FunctionStringRedirectController, :index, current_user: %User{id: "user-1"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -321,7 +321,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
         ~CAP(read)
       end)
 
-      conn = build_conn_with_controller(conn, TupleRedirectController, :index, current_user: %{id: "user-1"})
+      conn = build_conn_with_controller(conn, TupleRedirectController, :index, current_user: %User{id: "user-1"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -352,7 +352,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       end)
 
       conn =
-        build_conn_with_controller(conn, ZeroArityTupleRedirectController, :index, current_user: %{id: "user-1"})
+        build_conn_with_controller(conn, ZeroArityTupleRedirectController, :index, current_user: %User{id: "user-1"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -383,7 +383,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       end)
 
       conn =
-        build_conn_with_controller(conn, ExternalTupleRedirectController, :index, current_user: %{id: "user-1"})
+        build_conn_with_controller(conn, ExternalTupleRedirectController, :index, current_user: %User{id: "user-1"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -414,7 +414,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       end)
 
       conn =
-        build_conn_with_controller(conn, InfoLevelTupleRedirectController, :index, current_user: %{id: "user-1"})
+        build_conn_with_controller(conn, InfoLevelTupleRedirectController, :index, current_user: %User{id: "user-1"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -446,7 +446,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       end)
 
       conn =
-        build_conn_with_controller(conn, WarningLevelTupleRedirectController, :index, current_user: %{id: "user-1"})
+        build_conn_with_controller(conn, WarningLevelTupleRedirectController, :index, current_user: %User{id: "user-1"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -477,7 +477,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       end)
 
       conn =
-        build_conn_with_controller(conn, SuccessLevelTupleRedirectController, :index, current_user: %{id: "user-1"})
+        build_conn_with_controller(conn, SuccessLevelTupleRedirectController, :index, current_user: %User{id: "user-1"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -508,7 +508,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       end)
 
       conn =
-        build_conn_with_controller(conn, MalformedTupleRedirectController, :index, current_user: %{id: "user-1"})
+        build_conn_with_controller(conn, MalformedTupleRedirectController, :index, current_user: %User{id: "user-1"})
 
       assert_raise ArgumentError, ~r/Invalid redirect_path return value/, fn ->
         ControllerPlug.call(conn, [])
@@ -537,7 +537,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       end)
 
       conn =
-        build_conn_with_controller(conn, InvalidLevelTupleRedirectController, :index, current_user: %{id: "user-1"})
+        build_conn_with_controller(conn, InvalidLevelTupleRedirectController, :index, current_user: %User{id: "user-1"})
 
       assert_raise ArgumentError, ~r/Invalid redirect_path return value/, fn ->
         ControllerPlug.call(conn, [])
@@ -566,7 +566,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
         ~CAP(read)
       end)
 
-      conn = build_conn_with_controller(conn, NoRedirectController, :index, current_user: %{id: "user-1"})
+      conn = build_conn_with_controller(conn, NoRedirectController, :index, current_user: %User{id: "user-1"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -601,7 +601,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       conn =
         conn
         |> Map.put(:params, %{"id" => "private-resource"})
-        |> build_conn_with_controller(JSONDenialController, :show, current_user: %{id: "user-1"})
+        |> build_conn_with_controller(JSONDenialController, :show, current_user: %User{id: "user-1"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -640,7 +640,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       conn =
         conn
         |> Map.put(:params, %{"id" => "private-resource"})
-        |> build_conn_with_controller(JSONForbiddenDenialController, :show, current_user: %{id: "user-1"})
+        |> build_conn_with_controller(JSONForbiddenDenialController, :show, current_user: %User{id: "user-1"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -679,7 +679,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       conn =
         conn
         |> Map.put(:params, %{"id" => "thing-123"})
-        |> build_conn_with_controller(AssignMapController, :show, current_user: %{id: "user-1"})
+        |> build_conn_with_controller(AssignMapController, :show, current_user: %User{id: "user-1"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -722,7 +722,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       end)
 
       conn =
-        build_conn_with_controller(conn, CompleteControllerExample, :index, current_user: %{id: "user-1", role: :member})
+        build_conn_with_controller(conn, CompleteControllerExample, :index, current_user: %User{id: "user-1"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -762,7 +762,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       conn =
         conn
         |> Map.put(:params, %{"id" => "item-123"})
-        |> build_conn_with_controller(CompleteControllerExample, :show, current_user: %{id: "owner-1", role: :member})
+        |> build_conn_with_controller(CompleteControllerExample, :show, current_user: %User{id: "owner-1"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -778,7 +778,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       conn =
         conn
         |> Map.put(:params, %{"id" => "item-123"})
-        |> build_conn_with_controller(CompleteControllerExample, :update, current_user: %{id: "owner-1", role: :member})
+        |> build_conn_with_controller(CompleteControllerExample, :update, current_user: %User{id: "owner-1"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -794,9 +794,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       conn =
         conn
         |> Map.put(:params, %{"id" => "item-123"})
-        |> build_conn_with_controller(CompleteControllerExample, :update,
-          current_user: %{id: "other-user", role: :member}
-        )
+        |> build_conn_with_controller(CompleteControllerExample, :update, current_user: %User{id: "other-user"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -814,9 +812,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       conn =
         conn
         |> Map.put(:params, %{"id" => "item-123"})
-        |> build_conn_with_controller(CompleteControllerExample, :delete,
-          current_user: %{id: "other-user", role: :member}
-        )
+        |> build_conn_with_controller(CompleteControllerExample, :delete, current_user: %User{id: "other-user"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -832,7 +828,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
       conn =
         conn
         |> Map.put(:params, %{"id" => "item-123"})
-        |> build_conn_with_controller(CompleteControllerExample, :delete, current_user: %{id: "admin-1", role: :admin})
+        |> build_conn_with_controller(CompleteControllerExample, :delete, current_user: %User{id: "admin-1"})
 
       result = ControllerPlug.call(conn, [])
 
@@ -868,7 +864,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
     end
 
     test "raises error when action_mappings is missing", %{conn: conn} do
-      conn = build_conn_with_controller(conn, MissingActionMappingsController, :index, current_user: %{id: "user-1"})
+      conn = build_conn_with_controller(conn, MissingActionMappingsController, :index, current_user: %User{id: "user-1"})
 
       expected_error = """
       Missing required authorization config keys :action_mappings in AllocatorOneWeb.Authorization.ControllerPlugTest.MissingActionMappingsController.
@@ -896,7 +892,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
     end
 
     test "raises error listing all missing keys when multiple are missing", %{conn: conn} do
-      conn = build_conn_with_controller(conn, MissingMultipleKeysController, :index, current_user: %{id: "user-1"})
+      conn = build_conn_with_controller(conn, MissingMultipleKeysController, :index, current_user: %User{id: "user-1"})
 
       expected_error = """
       Missing required authorization config keys :context, :action_mappings in AllocatorOneWeb.Authorization.ControllerPlugTest.MissingMultipleKeysController.

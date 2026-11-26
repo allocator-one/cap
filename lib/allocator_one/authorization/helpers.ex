@@ -15,7 +15,7 @@ defmodule AllocatorOne.Authorization.Helpers do
   @doc """
   Resolves each required context and checks the principal holds its
   capabilities. `principal` is the request's `current_scope`; a `%User{}` or
-  `nil` still works through the deprecated compatibility path in `Capabilities`.
+  `nil` (a surface without a scope) is wrapped by `ScopeBuilder.ensure_scope/1`.
   """
   @spec fetch_authorized_context(Scope.t() | User.t() | nil, map(), map(), list()) :: result()
   def fetch_authorized_context(principal, %{} = required_capabilities, %{} = context_fns, context_fn_args)
@@ -26,7 +26,7 @@ defmodule AllocatorOne.Authorization.Helpers do
           case Map.fetch(context_fns, key) do
             {:ok, context_fn} ->
               context = apply(context_fn, context_fn_args)
-              current_capabilities = Capabilities.get_user_capabilities(context, capability_principal(principal))
+              current_capabilities = Capabilities.get_user_capabilities(context, ScopeBuilder.ensure_scope(principal))
 
               if Enum.all?(required_capabilities, &Capabilities.has_capability?(&1, current_capabilities)) do
                 {:cont, {Map.put(contexts, key, context), Map.put(context_capabilities, key, current_capabilities)}}
@@ -54,9 +54,8 @@ defmodule AllocatorOne.Authorization.Helpers do
   The principal the enforcement modules authorize: the conn's or socket's
   `current_scope` when the boundary assigned one (an explicit `nil` included,
   which `Capabilities` treats as a visitor), otherwise the legacy
-  `current_user`. The fallback is the deprecated compatibility path for
-  surfaces that have not received a scope yet (LiveComponents until IO-13965);
-  IO-13978 removes it.
+  `current_user`, which `fetch_authorized_context/4` wraps with
+  `ScopeBuilder.ensure_scope/1`.
   """
   @spec principal(%{assigns: map()}) :: Scope.t() | User.t() | nil
   def principal(%{assigns: %{current_scope: scope}}), do: scope
@@ -120,13 +119,4 @@ defmodule AllocatorOne.Authorization.Helpers do
 
     {[{redirect_type, redirect_to}], custom_flash}
   end
-
-  defp capability_principal(principal)
-       when is_nil(principal) or is_struct(principal, Scope) or is_struct(principal, User),
-       do: ScopeBuilder.ensure_scope(principal)
-
-  # The plain-map stand-ins tests put in `current_user` for a mocked adapter
-  # are passed on unchanged, as Capabilities' deprecated clause does, until
-  # IO-13978 retires both.
-  defp capability_principal(principal), do: principal
 end

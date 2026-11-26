@@ -3,21 +3,13 @@ defmodule AllocatorOne.Authorization.Capabilities do
   Computes the capabilities a principal holds in a context (an org, a fund, a
   book, ...). The principal is the request's `AllocatorOne.Accounts.Scope`
   (`current_scope`); read it from the conn or socket rather than passing the
-  user.
+  user. A caller holding only a user builds its scope with
+  `AllocatorOne.Accounts.ScopeBuilder` first.
 
   Uses an adapter pattern for testability via Mox.
-
-  ## Compatibility path (deprecated)
-
-  `get_user_capabilities/2` still accepts a `%User{}` or `nil` and wraps it as
-  a principal-only scope (`Scope.for_user/2` / `Scope.anonymous/0`) before
-  calling the adapter, so the ~140 callers that pass `current_user` keep
-  working while they migrate. IO-13978 removes that clause; new code passes the
-  scope.
   """
 
   alias AllocatorOne.Accounts.Scope
-  alias AllocatorOne.Accounts.User
   alias AllocatorOne.Authorization.Cap.Capability
   alias AllocatorOne.Authorization.CapabilitiesImpl
 
@@ -47,9 +39,9 @@ defmodule AllocatorOne.Authorization.Capabilities do
 
   Example:
 
-    get_user_capabilities(%Fund{} = fund, %User{} = user) do
+    get_user_capabilities(%Fund{} = fund, %Scope{} = scope) do
       [
-        deferred(~CAP(view_fund_profile), fn -> Funds.invited_to_fund?(AllocatorOne.Accounts.ScopeBuilder.for_principal(user), fund) end)
+        deferred(~CAP(view_fund_profile), fn -> Funds.invited_to_fund?(scope, fund) end)
       ]
     end
 
@@ -61,30 +53,13 @@ defmodule AllocatorOne.Authorization.Capabilities do
 
   @doc """
   Returns the capabilities the scope's principal holds in the given context.
-
-  Passing a `%User{}` or `nil` is deprecated: it is wrapped as a principal-only
-  scope (no org, membership, or impersonator). Pass `current_scope` instead.
   """
-  @spec get_user_capabilities(context(), Scope.t() | User.t() | nil) :: user_capabilities()
+  @spec get_user_capabilities(context(), Scope.t()) :: user_capabilities()
   def get_user_capabilities(context, %Scope{} = scope), do: compute(context, scope)
 
-  # Deprecated compatibility clauses, removed in IO-13978. `@deprecated` would
-  # warn at every caller of the arity, including the scope callers, so the
-  # deprecation lives in the docs instead.
-  def get_user_capabilities(context, %User{} = user), do: compute(context, principal_scope(user))
-  def get_user_capabilities(context, nil), do: get_user_capabilities(context, Scope.anonymous())
-  # Anything else (the plain-map user stand-ins tests hand a mocked adapter)
-  # is forwarded unchanged, as it was before the scope became the principal.
-  def get_user_capabilities(context, other), do: compute(context, other)
-
-  # The one scope construction outside the builder (allowlisted in
-  # `Credo.Check.Warning.ScopeConstruction`). Removed with the clause above in
-  # IO-13978.
-  defp principal_scope(%User{} = user), do: Scope.for_user(user)
-
-  defp compute(context, principal) do
+  defp compute(context, %Scope{} = scope) do
     context
-    |> adapter().get_user_capabilities(principal)
+    |> adapter().get_user_capabilities(scope)
     |> List.flatten()
     |> Enum.filter(& &1)
   end
