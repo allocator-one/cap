@@ -45,7 +45,9 @@ defmodule AllocatorOneWeb.Authorization.Controller do
   - `assigns_key` - Optional. The key under which context values are assigned. Defaults to `:authz`.
   - `denial_response` - Optional. Set to `:json` for a stable JSON 404 response, or
     `{:json, :forbidden}` for a JSON 403 where an API's contract answers unknown and
-    forbidden records alike with 403 (the iOS data room API).
+    forbidden records alike with 403 (the iOS data room API), or `{:json, :not_found_envelope}`
+    for a product API door whose denial must read as a missing record: the API's own error
+    envelope (`AllocatorOneInfraoneApi.Errors`) as a 404, so no body tells the two apart.
 
   ## Context Functions
 
@@ -106,7 +108,7 @@ defmodule AllocatorOneWeb.Authorization.Controller do
           required(:context) => %{atom() => function()},
           required(:action_mappings) => %{atom() => :skip | %{atom() => capabilities()}},
           optional(:redirect_path) => redirect_path_fn() | String.t(),
-          optional(:denial_response) => :json | {:json, :forbidden},
+          optional(:denial_response) => :json | {:json, :forbidden} | {:json, :not_found_envelope},
           optional(:assigns_key) => atom(),
           optional(:authorized_action) => (Plug.Conn.t(), atom(), map(), map() -> Plug.Conn.t())
         }

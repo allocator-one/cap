@@ -613,6 +613,80 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlugTest do
     end
   end
 
+  # A product API door whose denial must read as a record that is not there: the API's own error
+  # envelope as a 404, the one its missing records answer with, so that an insider who lacks the
+  # right cannot tell a record that exists from one that does not.
+  describe "JSON envelope denial response" do
+    defmodule JSONEnvelopeDenialController do
+      use AllocatorOneWeb, :controller
+
+      @impl true
+      def authorize do
+        %{
+          context: %{
+            default: fn _action, conn, _params -> %{user: conn.assigns[:current_user]} end
+          },
+          denial_response: {:json, :not_found_envelope},
+          action_mappings: %{show: %{default: ~CAP(write)}}
+        }
+      end
+    end
+
+    @tag capture_log: true
+    test "answers with the API's not-found envelope, as a missing record does", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, fn _context, _user ->
+        ~CAP(read)
+      end)
+
+      conn =
+        conn
+        |> Map.put(:params, %{"id" => "private-resource"})
+        |> build_conn_with_controller(JSONEnvelopeDenialController, :show, current_user: %User{id: "user-1"})
+
+      result = ControllerPlug.call(conn, [])
+
+      assert result.halted
+      assert result.status == 404
+      assert ["application/json; charset=utf-8"] = Plug.Conn.get_resp_header(result, "content-type")
+      assert %{"error" => "not_found", "message" => "Not found"} = JSON.decode!(result.resp_body)
+      refute result.resp_body =~ "private-resource"
+    end
+
+    defmodule JSONEnvelopePipeline do
+      @moduledoc false
+      use Plug.Builder
+
+      plug ControllerPlug
+      plug :action
+
+      # Stands for the controller action: it runs only when nothing before it halted the connection.
+      defp action(conn, _opts), do: assign(conn, :action_ran, true)
+    end
+
+    @tag capture_log: true
+    test "a denied request never reaches the action, an allowed one does", %{conn: conn} do
+      expect(CapabilitiesMock, :get_user_capabilities, 2, fn
+        %{user: %User{id: "user-1"}}, _user -> ~CAP(read)
+        %{user: %User{id: "user-2"}}, _user -> ~CAP(write)
+      end)
+
+      denied =
+        conn
+        |> build_conn_with_controller(JSONEnvelopeDenialController, :show, current_user: %User{id: "user-1"})
+        |> JSONEnvelopePipeline.call([])
+
+      assert denied.status == 404
+      refute Map.has_key?(denied.assigns, :action_ran)
+
+      allowed =
+        conn
+        |> build_conn_with_controller(JSONEnvelopeDenialController, :show, current_user: %User{id: "user-2"})
+        |> JSONEnvelopePipeline.call([])
+
+      assert allowed.assigns.action_ran
+    end
+  end
+
   # An API whose contract answers unknown and forbidden records alike with 403
   # (the iOS data room API, IO-18395).
   describe "JSON forbidden denial response" do

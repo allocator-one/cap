@@ -115,6 +115,13 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
         |> json(%{error: "not_found"})
         |> halt()
 
+      # A product API door whose denial reads as a record that is not there: the API's own error
+      # envelope, the one its missing records answer with, so that no body tells them apart.
+      {{:json, :not_found_envelope}, _redirect_path} ->
+        conn
+        |> AllocatorOneInfraoneApi.Errors.send_error(404, "not_found", "Not found")
+        |> halt()
+
       # The JSON 403 every other forbidden API answer renders (`ErrorJSON`).
       {{:json, :forbidden}, _redirect_path} ->
         conn
