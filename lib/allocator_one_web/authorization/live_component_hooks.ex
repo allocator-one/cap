@@ -163,7 +163,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
 
   @doc false
   def __authorize_event__(module, event, params, socket, super_fn) do
-    authz_config = helpers_module().get_authz_config(module)
+    authz_config = Cap.Authorizer.authorize_config(module)
     validate_config!(authz_config, module)
     event_mappings = Map.fetch!(authz_config, :event_mappings)
     do_authorize_event(authz_config, event_mappings, event, params, socket, super_fn)
@@ -193,7 +193,8 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
         super_fn.(event, params, socket)
 
       required_capabilities ->
-        case helpers_module().fetch_authorized_context(
+        case Cap.Authorizer.fetch_authorized_context(
+               host_module(),
                socket.assigns[:current_scope],
                required_capabilities,
                event_context,
@@ -264,7 +265,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
   defp scope_user_id(%{assigns: %{current_scope: %{user: %{id: id}}}}), do: id
   defp scope_user_id(_socket), do: nil
 
-  defp helpers_module, do: Module.concat(["AllocatorOne", "Authorization", "Helpers"])
+  defp host_module, do: Module.concat(["AllocatorOneWeb", "Authorization", "Host"])
   defp live_flash_module, do: Module.concat(["AllocatorOneWeb", "LiveFlash"])
   defp unmapped_event_module, do: Module.concat(["AllocatorOneWeb", "Authorization", "UnmappedEvent"])
   defp universe_access_hook_module, do: Module.concat(["AllocatorOneWeb", "Universe", "AccessHook"])

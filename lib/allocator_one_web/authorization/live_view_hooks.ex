@@ -10,10 +10,11 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
   import Phoenix.Component, only: [assign: 3]
   import Phoenix.LiveView
 
-  alias AllocatorOne.Authorization.Helpers
+  alias AllocatorOneWeb.Authorization.Host
   alias AllocatorOneWeb.Authorization.UnmappedEvent
   alias AllocatorOneWeb.SentryContext
   alias AllocatorOneWeb.TokenLink
+  alias Cap.Authorizer
 
   require Logger
 
@@ -21,7 +22,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
     live_view_module = socket.view
     socket = TokenLink.assign_session_token(socket, session)
 
-    authz_config = Helpers.get_authz_config(live_view_module)
+    authz_config = Authorizer.authorize_config(live_view_module)
 
     if authz_config do
       # verify on mount
@@ -67,16 +68,11 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
 
       {:ok, required_capabilities} ->
         result =
-          Helpers.fetch_authorized_context(
-            Helpers.principal(socket),
-            required_capabilities,
-            live_action_context,
-            [
-              socket,
-              live_action,
-              params
-            ]
-          )
+          Authorizer.fetch_authorized_context(Host, Host.principal(socket), required_capabilities, live_action_context, [
+            socket,
+            live_action,
+            params
+          ])
 
         case result do
           {:ok, contexts, current_capabilities} ->
@@ -125,15 +121,10 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
 
       {:ok, required_capabilities} ->
         result =
-          Helpers.fetch_authorized_context(
-            Helpers.principal(socket),
-            required_capabilities,
-            event_context,
-            [
-              socket,
-              params
-            ]
-          )
+          Authorizer.fetch_authorized_context(Host, Host.principal(socket), required_capabilities, event_context, [
+            socket,
+            params
+          ])
 
         case result do
           {:ok, contexts, _current_capabilities} ->
@@ -185,15 +176,10 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
 
       required_capabilities ->
         authorized =
-          Helpers.fetch_authorized_context(
-            Helpers.principal(socket),
-            required_capabilities,
-            info_context,
-            [
-              socket,
-              msg
-            ]
-          )
+          Authorizer.fetch_authorized_context(Host, Host.principal(socket), required_capabilities, info_context, [
+            socket,
+            msg
+          ])
 
         case authorized do
           {:ok, _contexts, _current_capabilities} ->
@@ -228,12 +214,12 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
     Logger.warning("Authorization denied for page access",
       denied_module: socket.view,
       denied_live_action: socket.assigns[:live_action],
-      user_id: Helpers.principal_user_id(socket)
+      user_id: Host.principal_user_id(socket)
     )
 
     redirect_path_or_fn = Map.fetch!(authz_config, :redirect_path)
 
-    {redirect_opts, custom_flash} = Helpers.get_redirect_opts(redirect_path_or_fn, [socket, params])
+    {redirect_opts, custom_flash} = Authorizer.redirect_opts(redirect_path_or_fn, [socket, params])
 
     {level, message} =
       custom_flash || {:error, gettext("You are not authorized to access this page")}
@@ -246,7 +232,7 @@ defmodule AllocatorOneWeb.Authorization.LiveViewHooks do
   defp deny_event(socket) do
     Logger.warning("Authorization denied for event",
       denied_module: socket.view,
-      user_id: Helpers.principal_user_id(socket)
+      user_id: Host.principal_user_id(socket)
     )
 
     put_flash(socket, :error, gettext("You are not authorized to perform this action"))

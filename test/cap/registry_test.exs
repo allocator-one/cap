@@ -30,6 +30,15 @@ defmodule Cap.RegistryTest do
       assert ~CAP(read write) = [%Capability{name: :read}, %Capability{name: :write}]
     end
 
+    test "an empty sigil fails compilation" do
+      code = """
+      import #{inspect(Registry)}, only: [sigil_CAP: 2]
+      ~CAP()
+      """
+
+      assert_raise ArgumentError, "~CAP needs at least one capability", fn -> Code.compile_string(code) end
+    end
+
     test "an unknown name fails compilation" do
       code = """
       import #{inspect(Registry)}, only: [sigil_CAP: 2]

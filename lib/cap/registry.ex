@@ -75,6 +75,12 @@ defmodule Cap.Registry do
         end
       end
 
+    # Requiring nothing is never what a `~CAP()` means: an empty list passes
+    # every check, so it would open whatever it guards.
+    if capabilities == [] do
+      raise ArgumentError, "~CAP needs at least one capability"
+    end
+
     # A literal list of structs: nothing to build at runtime, and the sigil
     # reads the same in a pattern as in an expression.
     capabilities |> Enum.map(&%Cap.Capability{name: &1}) |> Macro.escape()

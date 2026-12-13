@@ -12,8 +12,9 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
   import Phoenix.Controller
   import Plug.Conn
 
-  alias AllocatorOne.Authorization.Helpers
+  alias AllocatorOneWeb.Authorization.Host
   alias AllocatorOneWeb.SentryContext
+  alias Cap.Authorizer
 
   require Logger
 
@@ -22,7 +23,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
   @impl Plug
   def call(conn, _opts) do
     controller_module = controller_module(conn)
-    authz_config = Helpers.get_authz_config(controller_module)
+    authz_config = Authorizer.authorize_config(controller_module)
 
     if authz_config do
       validate_config!(authz_config, controller_module)
@@ -57,16 +58,11 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
         conn
 
       required_capabilities ->
-        case Helpers.fetch_authorized_context(
-               Helpers.principal(conn),
-               required_capabilities,
-               context,
-               [
-                 action,
-                 conn,
-                 conn.params
-               ]
-             ) do
+        case Authorizer.fetch_authorized_context(Host, Host.principal(conn), required_capabilities, context, [
+               action,
+               conn,
+               conn.params
+             ]) do
           {:ok, contexts, current_capabilities} ->
             SentryContext.set_capabilities_context(current_capabilities)
 
@@ -105,7 +101,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
     Logger.warning("Authorization denied for controller action",
       denied_module: controller_module(conn),
       denied_action: action_name(conn),
-      user_id: Helpers.principal_user_id(conn)
+      user_id: Host.principal_user_id(conn)
     )
 
     case {Map.get(authz_config, :denial_response), Map.get(authz_config, :redirect_path)} do
@@ -136,7 +132,7 @@ defmodule AllocatorOneWeb.Authorization.ControllerPlug do
         |> halt()
 
       {_, redirect_path_or_fn} ->
-        {redirect_opts, custom_flash} = Helpers.get_redirect_opts(redirect_path_or_fn, [conn, conn.params])
+        {redirect_opts, custom_flash} = Authorizer.redirect_opts(redirect_path_or_fn, [conn, conn.params])
 
         {level, message} =
           custom_flash || {:error, gettext("You are not authorized to access this page")}
