@@ -4,8 +4,10 @@ defmodule Cap.CompileTimeValidation do
   routed but not mapped, a mapping that names a context nobody loads, or a
   capability written without `~CAP` fails the build instead of a request.
 
-  `use Cap.Controller` registers the check. An application that wires the plug
-  by hand calls `validate_controller/2` from its own `@after_compile` callback.
+  `use Cap.Controller` and `use Cap.LiveView` register the checks. An
+  application that wires a door by hand calls `validate_controller/2` or
+  `validate_live_view/2` from its own `@after_compile` callback, and for a
+  LiveView names this module in `@on_definition` too.
 
   Every module that authorizes depends on this one at compile time, so it
   depends on nothing but `Cap.Capability`: a dependency added here recompiles
@@ -15,7 +17,65 @@ defmodule Cap.CompileTimeValidation do
   alias Cap.Capability
 
   @doc false
+  def __on_definition__(env, _kind, :handle_event, args, _guards, _body) do
+    case List.first(args) do
+      event_name when is_binary(event_name) ->
+        Module.put_attribute(env.module, :_auth_event_handlers, event_name)
+
+      _ ->
+        Module.put_attribute(env.module, :_auth_event_without_pattern_match, true)
+    end
+
+    :ok
+  end
+
+  def __on_definition__(env, _kind, :handle_info, _args, _guards, _body) do
+    if Module.defines?(env.module, {:authorize, 0}) do
+      Module.put_attribute(env.module, :_auth_has_handle_info?, true)
+    end
+
+    :ok
+  end
+
+  def __on_definition__(_env, _kind, _name, _args, _guards, _body), do: :ok
+
+  defp validate_event_handler!(authz_config, module, event_name) do
+    event_mappings = Map.get(authz_config, :event_mappings, %{})
+
+    if not Map.has_key?(event_mappings, event_name) do
+      existing_events = event_mappings |> Map.keys() |> Enum.map_join(", ", &inspect/1)
+
+      raise ArgumentError, """
+      No authorization mapping for event #{inspect(event_name)} in #{inspect(module)}.
+
+      Existing mappings: #{existing_events}
+
+      To fix this, add a mapping in your authorize/0 callback:
+
+          event_mappings: %{
+            "#{event_name}" => %{default: ~CAP(required_capability)},   # Capability check
+            # or
+            "#{event_name}" => :skip                                    # To skip authorization
+          }
+      """
+    end
+
+    :ok
+  end
+
+  @doc false
+  @spec validate_event_handlers!(map(), module()) :: :ok
+  def validate_event_handlers!(authz_config, module) do
+    module
+    |> Module.get_attribute(:_auth_event_handlers, [])
+    |> Enum.each(&validate_event_handler!(authz_config, module, &1))
+  end
+
+  @doc false
   def __controller__(env, _bytecode), do: validate_controller(env.module, Module.get_attribute(env.module, :cap_router))
+
+  @doc false
+  def __live_view__(env, _bytecode), do: validate_live_view(env.module, Module.get_attribute(env.module, :cap_router))
 
   @doc """
   Validates the controller's `authorize/0`, if it defines one.
@@ -70,6 +130,92 @@ defmodule Cap.CompileTimeValidation do
       validate_paired_keys!(authz_config, module, [
         {:action_mappings, :context}
       ])
+
+      :ok
+    else
+      :ok
+    end
+  end
+
+  @doc """
+  Validates the LiveView's `authorize/0`, if it defines one, while the module
+  is still open: it reads what `__on_definition__/6` recorded about the
+  module's `handle_event/3` and `handle_info/2` clauses.
+
+  With a `router`, every live action the router reaches in this LiveView must
+  be named in `live_action_mappings`. `nil` skips that check. Raises
+  `ArgumentError` naming the fix.
+  """
+  @spec validate_live_view(module(), module() | nil) :: :ok
+  def validate_live_view(module, router) do
+    Code.ensure_compiled!(module)
+    authz_config = get_authz_config(module)
+
+    if authz_config do
+      if Module.get_attribute(module, :_auth_event_without_pattern_match) do
+        raise ArgumentError, """
+        authorize/0 callback cannot be used with handle_event/3 clauses that do not pattern match directly on the event name.
+        """
+      end
+
+      routes = if router, do: Phoenix.Router.routes(router), else: []
+
+      live_actions =
+        for route <- routes, reduce: [] do
+          live_actions ->
+            case route do
+              %{metadata: %{phoenix_live_view: {^module, live_action, _, _}}} ->
+                [live_action | live_actions]
+
+              _ ->
+                live_actions
+            end
+        end
+
+      validate_redirect_path!(authz_config, module, true)
+
+      live_action_mappings = Map.get(authz_config, :live_action_mappings, %{})
+
+      for action <- live_actions do
+        if not Map.has_key?(live_action_mappings, action) do
+          existing_mappings = live_action_mappings |> Map.keys() |> Enum.map_join(", ", &inspect/1)
+
+          raise ArgumentError, """
+          No required capabilities defined for live_action #{inspect(action)} in #{inspect(module)}.
+
+          Existing mappings: #{existing_mappings}
+
+          To fix this, add a mapping in your authorize/0 callback:
+
+              live_action_mappings: %{
+                #{Atom.to_string(action)}: %{default: ~CAP(required_capability)},  # Capability check
+                #{Atom.to_string(action)}: :skip                                   # To skip authorization
+              }
+          """
+        end
+      end
+
+      validate_paired_keys!(authz_config, module, [
+        {:live_action_mappings, :live_action_context},
+        {:event_mappings, :event_context},
+        {:info_mapping, :info_context}
+      ])
+
+      validate_event_handlers!(authz_config, module)
+
+      if Module.get_attribute(module, :_auth_has_handle_info?) do
+        info_mapping_fn = Map.get(authz_config, :info_mapping)
+
+        if not is_function(info_mapping_fn, 1) do
+          raise ArgumentError, """
+          No required `:info_mapping` defined for `handle_info` implementation in #{inspect(module)}.
+
+          To fix this, add a info_mapping in your authorize/0 callback:
+
+              info_mapping: &info_mapping/1
+          """
+        end
+      end
 
       :ok
     else

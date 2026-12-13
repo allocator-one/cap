@@ -267,7 +267,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
 
   defp host_module, do: Module.concat(["AllocatorOneWeb", "Authorization", "Host"])
   defp live_flash_module, do: Module.concat(["AllocatorOneWeb", "LiveFlash"])
-  defp unmapped_event_module, do: Module.concat(["AllocatorOneWeb", "Authorization", "UnmappedEvent"])
+  defp unmapped_event_module, do: Cap.UnmappedEvent
   defp universe_access_hook_module, do: Module.concat(["AllocatorOneWeb", "Universe", "AccessHook"])
 
   defp raise_missing_config_keys(module, missing_keys) do

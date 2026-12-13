@@ -33,6 +33,8 @@ defmodule Cap.Host do
   import Phoenix.Controller, only: [json: 2, put_flash: 3, redirect: 2]
   import Plug.Conn, only: [halt: 1, put_resp_content_type: 2, put_status: 2, send_resp: 3]
 
+  alias Phoenix.LiveView.Socket
+
   @typedoc "Whoever is acting, as the application represents them."
   @type principal :: term()
 
@@ -40,7 +42,7 @@ defmodule Cap.Host do
   @type context :: term()
 
   @doc "The principal of a request or a LiveView, read from the conn or socket."
-  @callback principal(Plug.Conn.t() | Phoenix.LiveView.Socket.t()) :: principal()
+  @callback principal(Plug.Conn.t() | Socket.t()) :: principal()
 
   @doc """
   The capabilities the principal holds in the context, as one flat list.
@@ -51,28 +53,43 @@ defmodule Cap.Host do
   @callback capabilities(context(), principal()) :: Cap.capabilities()
 
   @typedoc "The kind of door that was denied."
-  @type kind :: :controller_action
+  @type kind :: :controller_action | :live_action | :live_event | :live_info
 
   @typedoc """
-  What was denied: the `:module`, its `:action`, the module's `:authorize`
-  configuration, and `:redirect` when that configuration sets a
-  `redirect_path` and no `denial_response`: `{redirect_opts, {flash_level, message} | nil}`, the
-  options for `Phoenix.Controller.redirect/2` and the flash the door chose.
+  What was denied: the `:module` and its `:authorize` configuration, with
+
+    * `:action` for a controller action or a live action, `:event` for a
+      LiveView event and `:message` for a message a LiveView received;
+    * `:redirect`, `{redirect_opts, {flash_level, message} | nil}`: the
+      options for `redirect/2` and the flash the door chose. A live action
+      always has it. A controller action has it when its configuration sets a
+      `redirect_path` and no `denial_response`.
   """
   @type details :: %{
           required(:module) => module(),
-          required(:action) => atom(),
           required(:authorize) => map(),
+          optional(:action) => atom(),
+          optional(:event) => String.t(),
+          optional(:message) => term(),
           optional(:redirect) => {keyword(), {atom(), String.t()} | nil}
         }
 
   @doc """
-  Answers a denied request and returns the conn.
+  Answers a denial and returns the conn or the socket.
 
-  Cap halts the conn it gets back, so the action never runs, and the response
-  must be sent here: a conn returned without one fails the request.
+  Whatever comes back, the door stays shut: Cap halts it.
+
+    * `:controller_action` gets the conn. The response must be sent here: a
+      conn returned without one fails the request.
+    * `:live_action` gets the socket of a mount or a patch, and must redirect
+      it. Cap raises when the socket comes back without a redirect, since a
+      denied patch would otherwise stay on the page.
+    * `:live_event` and `:live_info` get the socket of an event or a message
+      whose handler will not run. The LiveView stays up, so this is where the
+      user is told, with a flash for instance.
   """
-  @callback deny(kind(), Plug.Conn.t(), details()) :: Plug.Conn.t()
+  @callback deny(kind(), Plug.Conn.t() | Socket.t(), details()) ::
+              Plug.Conn.t() | Socket.t()
 
   @doc false
   defmacro __using__(_opts) do
@@ -80,13 +97,14 @@ defmodule Cap.Host do
       @behaviour Cap.Host
 
       @impl Cap.Host
-      def deny(kind, conn, details), do: Cap.Host.default_deny(kind, conn, details)
+      def deny(kind, conn_or_socket, details), do: Cap.Host.default_deny(kind, conn_or_socket, details)
 
       defoverridable deny: 3
     end
   end
 
   @default_flash "You are not authorized to access this page"
+  @default_event_flash "You are not authorized to perform this action"
 
   @doc """
   The denial `use Cap.Host` answers with.
@@ -96,8 +114,13 @@ defmodule Cap.Host do
   redirected there with a flash, the door's own or an `:error` saying the
   page is not authorized, and a door without one gets a plain-text 404, so a
   denial does not confirm the record exists.
+
+  A denied live action is redirected to the LiveView's `redirect_path` with
+  the same flash. A denied event or message leaves the LiveView where it is
+  with an `:error` flash saying the action is not authorized.
   """
-  @spec default_deny(kind(), Plug.Conn.t(), details()) :: Plug.Conn.t()
+  @spec default_deny(kind(), Plug.Conn.t() | Socket.t(), details()) ::
+          Plug.Conn.t() | Socket.t()
   def default_deny(:controller_action, %Plug.Conn{} = conn, %{authorize: authz_config} = details) do
     case {Map.get(authz_config, :denial_response), Map.get(details, :redirect)} do
       {:json, _redirect} ->
@@ -121,4 +144,15 @@ defmodule Cap.Host do
         |> halt()
     end
   end
+
+  def default_deny(:live_action, socket, %{redirect: {redirect_opts, custom_flash}}) do
+    {level, message} = custom_flash || {:error, @default_flash}
+
+    socket
+    |> Phoenix.LiveView.put_flash(level, message)
+    |> Phoenix.LiveView.redirect(redirect_opts)
+  end
+
+  def default_deny(kind, socket, _details) when kind in [:live_event, :live_info],
+    do: Phoenix.LiveView.put_flash(socket, :error, @default_event_flash)
 end

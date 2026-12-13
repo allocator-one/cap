@@ -12,7 +12,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooksTest do
   alias AllocatorOne.Accounts.User
   alias AllocatorOne.Authorization.Capabilities.Mock, as: CapabilitiesMock
   alias AllocatorOneWeb.Authorization.LiveComponentHooks
-  alias AllocatorOneWeb.Authorization.UnmappedEvent
+  alias Cap.UnmappedEvent
 
   setup do
     Application.put_env(:allocator_one, :authorization_capabilities_adapter, CapabilitiesMock)

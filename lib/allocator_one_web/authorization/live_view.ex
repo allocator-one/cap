@@ -1,6 +1,8 @@
 defmodule AllocatorOneWeb.Authorization.LiveView do
   @moduledoc """
-  Behaviour for LiveViews that implement authorization.
+  Behaviour for LiveViews that implement authorization. The engine is
+  `Cap.LiveView`; this module is the name the application's LiveViews
+  implement.
 
   ## Usage
 
@@ -120,25 +122,11 @@ defmodule AllocatorOneWeb.Authorization.LiveView do
   actions the user can perform based on the current context.
   """
 
-  @type flash_level() :: :error | :warning | :info | :success
-  @type redirect_result() ::
-          String.t()
-          | {String.t(), flash_level(), String.t()}
-  @type redirect_path_fn() :: (-> redirect_result()) | (term(), term() -> redirect_result())
-
-  @type capabilities() :: [Cap.Capability.t()]
-
-  @type authorization_config :: %{
-          required(:redirect_path) => redirect_path_fn() | String.t(),
-          optional(:live_action_context) => %{atom() => function()},
-          optional(:live_action_mappings) => %{atom() => :skip | %{atom() => capabilities()}},
-          optional(:event_context) => %{atom() => function()},
-          optional(:event_mappings) => %{String.t() => :skip | %{atom() => capabilities()}},
-          optional(:info_context) => %{atom() => function()},
-          optional(:info_mapping) => (term() -> :skip | %{atom() => capabilities()}),
-          optional(:assigns_key) => atom(),
-          optional(:authorized_event) => (term(), String.t(), map(), map() -> any())
-        }
+  @type flash_level() :: Cap.LiveView.flash_level()
+  @type redirect_result() :: Cap.LiveView.redirect_result()
+  @type redirect_path_fn() :: Cap.LiveView.redirect_path_fn()
+  @type capabilities() :: Cap.LiveView.capabilities()
+  @type authorization_config :: Cap.LiveView.authorization_config()
 
   @callback authorize() :: authorization_config()
 

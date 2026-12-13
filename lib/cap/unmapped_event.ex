@@ -1,10 +1,10 @@
-defmodule AllocatorOneWeb.Authorization.UnmappedEvent do
+defmodule Cap.UnmappedEvent do
   @moduledoc """
   Raised when a LiveView or LiveComponent receives an event its `authorize/0`
-  callback does not map.
+  does not map.
 
-  `AllocatorOne.SentryHook` groups on `module` and `event`, so each unmapped
-  event gets its own Sentry issue.
+  It carries the `module` and the `event`, so an error tracker can group on
+  them and give each unmapped event its own issue.
   """
   defexception [:module, :event, :message]
 
