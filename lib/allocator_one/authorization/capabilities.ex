@@ -10,22 +10,11 @@ defmodule AllocatorOne.Authorization.Capabilities do
   """
 
   alias AllocatorOne.Accounts.Scope
-  alias AllocatorOne.Authorization.Cap.Capability
   alias AllocatorOne.Authorization.CapabilitiesImpl
-
-  defmodule DeferredCapability do
-    @moduledoc """
-    A deferred authz capability. Should never be created directly in application code.
-    Always use `deferred/2` to create deferred capabilities.
-    """
-    @type t :: %__MODULE__{name: atom(), satisfied?: (-> bool())}
-
-    defstruct [:name, :satisfied?]
-  end
 
   @type context :: any() | nil
 
-  @type user_capabilities :: [Capability.t() | DeferredCapability.t()]
+  @type user_capabilities :: Cap.capabilities()
 
   @typedoc "What the adapter receives: the request's scope."
   @type principal :: Scope.t()
@@ -46,10 +35,8 @@ defmodule AllocatorOne.Authorization.Capabilities do
     end
 
   """
-  @spec deferred(list(Capability.t()), (-> bool())) :: list(DeferredCapability.t())
-  def deferred(capabilities, callback) when is_list(capabilities) and is_function(callback, 0) do
-    Enum.map(capabilities, fn %Capability{name: name} -> %DeferredCapability{name: name, satisfied?: callback} end)
-  end
+  @spec deferred([Cap.Capability.t()], (-> boolean())) :: [Cap.DeferredCapability.t()]
+  defdelegate deferred(capabilities, callback), to: Cap
 
   @doc """
   Returns the capabilities the scope's principal holds in the given context.
@@ -81,19 +68,8 @@ defmodule AllocatorOne.Authorization.Capabilities do
   @doc """
   Checks whether the given capability is in the list of current capabilities.
   """
-  @spec has_capability?(Capability.t(), user_capabilities()) :: boolean()
-  def has_capability?(%Capability{name: name}, current_capabilities) do
-    case Enum.find(current_capabilities, &(&1.name == name)) do
-      nil -> false
-      %Capability{} -> true
-      %DeferredCapability{satisfied?: satisfied?} -> satisfied?.()
-    end
-  end
-
-  @spec has_capability?(list(Capability.t()), user_capabilities()) :: boolean()
-  def has_capability?(capabilities, current_capabilities) when is_list(capabilities) do
-    Enum.all?(capabilities, &has_capability?(&1, current_capabilities))
-  end
+  @spec has_capability?(Cap.Capability.t() | [Cap.Capability.t()], user_capabilities()) :: boolean()
+  defdelegate has_capability?(capabilities, current_capabilities), to: Cap
 
   defp adapter do
     Application.get_env(:allocator_one, :authorization_capabilities_adapter, CapabilitiesImpl)

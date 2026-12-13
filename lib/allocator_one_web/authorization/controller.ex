@@ -102,7 +102,7 @@ defmodule AllocatorOneWeb.Authorization.Controller do
           | {String.t(), flash_level(), String.t()}
   @type redirect_path_fn() :: (-> redirect_result()) | (term(), term() -> redirect_result())
 
-  @type capabilities() :: [AllocatorOne.Authorization.Cap.Capability.t()]
+  @type capabilities() :: [Cap.Capability.t()]
 
   @type authorization_config :: %{
           required(:context) => %{atom() => function()},
