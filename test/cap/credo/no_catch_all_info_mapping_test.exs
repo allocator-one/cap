@@ -1,16 +1,26 @@
-defmodule Credo.Check.Warning.NoCatchAllInfoMappingTest do
+defmodule Cap.Credo.NoCatchAllInfoMappingTest do
   @moduledoc """
-  Tests the custom credo check that flags a catch-all `info_mapping`, which
-  would silently skip authorization for every `handle_info` a LiveView gains
-  later (docs/rules/authorization.md).
+  Tests the Credo check that flags a catch-all `info_mapping`, which would
+  silently skip authorization for every `handle_info` a LiveView gains later.
   """
 
-  use AllocatorOne.CredoCheckCase, async: true
+  use ExUnit.Case, async: true
 
-  alias Credo.Check.Warning.NoCatchAllInfoMapping
+  alias Cap.Credo.NoCatchAllInfoMapping
   alias Credo.SourceFile
 
-  defp run(source, filename \\ "lib/allocator_one_web/live/some_live.ex") do
+  # `Credo.SourceFile.parse/2` calls into Credo's own workers. Credo is not a
+  # runtime dependency, so its supervision tree is started here, unless a
+  # Credo run in this BEAM already started it outside the application
+  # controller.
+  setup_all do
+    case Application.ensure_all_started(:credo) do
+      {:ok, _apps} -> :ok
+      {:error, {:credo, {{:already_started, _pid}, _mfa}}} -> :ok
+    end
+  end
+
+  defp run(source, filename \\ "lib/my_app_web/live/some_live.ex") do
     source
     |> SourceFile.parse(filename)
     |> NoCatchAllInfoMapping.run([])
