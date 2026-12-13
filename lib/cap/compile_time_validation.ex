@@ -29,8 +29,15 @@ defmodule Cap.CompileTimeValidation do
     :ok
   end
 
+  # Every `handle_info/2` clause counts, wherever `authorize/0` sits in the module: the
+  # check runs after the module compiles, so definition order must not decide whether a
+  # clause needs an `info_mapping`. A `use` macro that injects a clause for a message a
+  # global hook halts before authorization exempts that one clause with
+  # `@_auth_info_exempt true` on the line before it; the marker is consumed by the clause.
   def __on_definition__(env, _kind, :handle_info, _args, _guards, _body) do
-    if Module.defines?(env.module, {:authorize, 0}) do
+    if Module.get_attribute(env.module, :_auth_info_exempt, false) do
+      Module.delete_attribute(env.module, :_auth_info_exempt)
+    else
       Module.put_attribute(env.module, :_auth_has_handle_info?, true)
     end
 
