@@ -1,6 +1,6 @@
 defmodule Cap.AuthorizerTest.Host do
   @moduledoc false
-  @behaviour Cap.Host
+  use Cap.Host
 
   alias Cap.Capability
 

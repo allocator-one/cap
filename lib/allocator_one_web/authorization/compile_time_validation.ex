@@ -9,8 +9,6 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
   Use private functions with `Module.concat` for any application module references.
   """
 
-  alias Cap.Capability
-
   def __on_definition__(env, _kind, :handle_event, args, _guards, _body) do
     case List.first(args) do
       event_name when is_binary(event_name) ->
@@ -67,58 +65,7 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
     |> Enum.each(&validate_event_handler!(authz_config, env.module, &1))
   end
 
-  def validate_controller(env, _bytecode) do
-    Code.ensure_compiled!(env.module)
-    authz_config = get_authz_config(env.module)
-    module = env.module
-
-    if authz_config do
-      routes = Phoenix.Router.routes(router_module())
-
-      controller_actions =
-        for route <- routes, reduce: [] do
-          controller_actions ->
-            case route do
-              %{plug: ^module, plug_opts: action} ->
-                [action | controller_actions]
-
-              _ ->
-                controller_actions
-            end
-        end
-
-      validate_redirect_path!(authz_config, env.module)
-
-      controller_action_mappings = Map.get(authz_config, :action_mappings, %{})
-
-      for action <- controller_actions do
-        if not Map.has_key?(controller_action_mappings, action) do
-          existing_mappings = controller_action_mappings |> Map.keys() |> Enum.map_join(", ", &inspect/1)
-
-          raise ArgumentError, """
-          No required capabilities defined for controller action #{inspect(action)} in #{inspect(env.module)}.
-
-          Existing mappings: #{existing_mappings}
-
-          To fix this, add a mapping in your authorize/0 callback:
-
-              action_mappings: %{
-                #{Atom.to_string(action)}: %{default: ~CAP(required_capability)},  # Capability check
-                #{Atom.to_string(action)}: :skip                                   # To skip authorization
-              }
-          """
-        end
-      end
-
-      validate_paired_keys!(authz_config, env.module, [
-        {:action_mappings, :context}
-      ])
-
-      :ok
-    else
-      :ok
-    end
-  end
+  def validate_controller(env, _bytecode), do: Cap.CompileTimeValidation.validate_controller(env.module, router_module())
 
   def validate_live_view(env, _bytecode) do
     Code.ensure_compiled!(env.module)
@@ -146,7 +93,7 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
             end
         end
 
-      validate_redirect_path!(authz_config, env.module, true)
+      Cap.CompileTimeValidation.validate_redirect_path!(authz_config, env.module, true)
 
       live_action_mappings = Map.get(authz_config, :live_action_mappings, %{})
 
@@ -169,7 +116,7 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
         end
       end
 
-      validate_paired_keys!(authz_config, env.module, [
+      Cap.CompileTimeValidation.validate_paired_keys!(authz_config, env.module, [
         {:live_action_mappings, :live_action_context},
         {:event_mappings, :event_context},
         {:info_mapping, :info_context}
@@ -208,7 +155,7 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
         """
       end
 
-      validate_paired_keys!(authz_config, env.module, [
+      Cap.CompileTimeValidation.validate_paired_keys!(authz_config, env.module, [
         {:event_mappings, :event_context}
       ])
 
@@ -217,109 +164,6 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
 
     :ok
   end
-
-  defp validate_redirect_path!(authz_config, module, required? \\ false) do
-    case Map.fetch(authz_config, :redirect_path) do
-      {:ok, value} when is_binary(value) or is_function(value, 0) or is_function(value, 2) ->
-        :ok
-
-      {:ok, _value} ->
-        raise ArgumentError, """
-        Unsupported redirect_path value in #{inspect(module)}.
-
-        redirect_path must be a string, a 0-arity function, or a 2-arity function (receives socket/conn and params).
-        """
-
-      :error when required? ->
-        raise ArgumentError, """
-        Missing required :redirect_path in #{inspect(module)}.
-
-        Your authorize/0 callback must include a redirect_path:
-
-            redirect_path: ~p"/",  # path to redirect on access denial
-        """
-
-      :error ->
-        :ok
-    end
-  end
-
-  defp validate_paired_keys!(authz_config, module, pairs) do
-    for {mapping_key, context_key} <- pairs,
-        Map.has_key?(authz_config, mapping_key) do
-      context = Map.get(authz_config, context_key)
-
-      if not is_map(context) do
-        raise ArgumentError, """
-        Missing or invalid #{inspect(context_key)} in #{inspect(module)}.
-
-        #{inspect(context_key)} must be a map of context functions when #{inspect(mapping_key)} is present.
-
-        To fix this, add #{inspect(context_key)} in your authorize/0 callback:
-
-            #{context_key}: %{
-              default: &my_context_function/#{context_arity(context_key)}
-            }
-        """
-      end
-
-      validate_context_mapping!(
-        module,
-        context_key,
-        context,
-        Map.fetch!(authz_config, mapping_key)
-      )
-    end
-  end
-
-  defp validate_context_mapping!(module, context_key, context, mapping) when is_map(mapping) do
-    mapped_context_keys =
-      Enum.flat_map(mapping, fn
-        {_key, :skip} -> []
-        {_key, mapped_contexts} -> Map.keys(mapped_contexts)
-      end)
-
-    for {mapping_key, contexts} <- mapping do
-      contexts = if contexts == :skip, do: %{}, else: contexts
-
-      for {mapped_context_key, capabilities} <- contexts,
-          capability <- capabilities do
-        if not match?(%Capability{}, capability) do
-          raise ArgumentError, """
-          Invalid bare capability #{inspect(capability)} in context #{inspect(mapped_context_key)} of #{inspect(mapping_key)} in #{inspect(module)}.
-
-          To fix this wrap the capability with the ~CAP sigil:
-
-            ~CAP(#{capability})
-
-          """
-        end
-      end
-
-      for key <- mapped_context_keys do
-        if not Map.has_key?(context, key) do
-          raise ArgumentError, """
-          Missing context function for #{inspect(key)} in #{inspect(context_key)} in #{inspect(module)}.
-
-          To fix this, add #{inspect(key)} in the #{inspect(context_key)} authorize/0 callback:
-
-            #{context_key}: %{
-              #{key}: &my_context_function/#{context_arity(context_key)}
-            }
-          """
-        end
-      end
-    end
-
-    :ok
-  end
-
-  defp validate_context_mapping!(_module, _context_key, _context, mapping) when is_function(mapping), do: :ok
-
-  defp context_arity(:live_action_context), do: 3
-  defp context_arity(:context), do: 3
-  defp context_arity(:event_context), do: 2
-  defp context_arity(:info_context), do: 2
 
   @router_module Module.concat(["AllocatorOneWeb", "Router"])
 

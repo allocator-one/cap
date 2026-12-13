@@ -22,6 +22,9 @@ defmodule Cap.Authorizer do
   @doc """
   Loads each required context and checks the principal holds its capabilities.
 
+  `host` is asked only for `capabilities/2`, so outside a door any module
+  that answers it will do.
+
   `required` maps a context key to the capabilities needed there,
   `context_fns` maps the same keys to the functions that load the contexts,
   and `context_fn_args` are the arguments those functions take.

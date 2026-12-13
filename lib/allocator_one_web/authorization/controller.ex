@@ -1,6 +1,8 @@
 defmodule AllocatorOneWeb.Authorization.Controller do
   @moduledoc """
-  Behaviour for controllers that implement authorization.
+  Behaviour for controllers that implement authorization. The engine is
+  `Cap.Controller`; this module is the name the application's controllers
+  implement and the place its own `denial_response` values are documented.
 
   ## Usage
 
@@ -96,22 +98,7 @@ defmodule AllocatorOneWeb.Authorization.Controller do
   on the current context.
   """
 
-  @type flash_level() :: :error | :warning | :info | :success
-  @type redirect_result() ::
-          String.t()
-          | {String.t(), flash_level(), String.t()}
-  @type redirect_path_fn() :: (-> redirect_result()) | (term(), term() -> redirect_result())
-
-  @type capabilities() :: [Cap.Capability.t()]
-
-  @type authorization_config :: %{
-          required(:context) => %{atom() => function()},
-          required(:action_mappings) => %{atom() => :skip | %{atom() => capabilities()}},
-          optional(:redirect_path) => redirect_path_fn() | String.t(),
-          optional(:denial_response) => :json | {:json, :forbidden} | {:json, :not_found_envelope},
-          optional(:assigns_key) => atom(),
-          optional(:authorized_action) => (Plug.Conn.t(), atom(), map(), map() -> Plug.Conn.t())
-        }
+  @type authorization_config :: Cap.Controller.authorization_config()
 
   @callback authorize() :: authorization_config()
 
