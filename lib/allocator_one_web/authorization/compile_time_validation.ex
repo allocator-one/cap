@@ -9,17 +9,6 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
   Use private functions with `Module.concat` for any application module references.
   """
 
-  # The handle_event wrapper the LiveComponent hooks inject before compile
-  # matches no event name on purpose.
-  def __on_definition__(
-        _env,
-        _kind,
-        :handle_event,
-        [{_, _, AllocatorOneWeb.Authorization.LiveComponentHooks} | _],
-        _guards,
-        _body
-      ), do: :ok
-
   def __on_definition__(env, kind, name, args, guards, body),
     do: Cap.CompileTimeValidation.__on_definition__(env, kind, name, args, guards, body)
 
@@ -27,26 +16,7 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
 
   def validate_live_view(env, _bytecode), do: Cap.CompileTimeValidation.validate_live_view(env.module, router_module())
 
-  def validate_live_component(env, _bytecode) do
-    Code.ensure_compiled!(env.module)
-    authz_config = get_authz_config(env.module)
-
-    if authz_config do
-      if Module.get_attribute(env.module, :_auth_event_without_pattern_match) do
-        raise ArgumentError, """
-        authorize/0 callback cannot be used with handle_event/3 clauses that do not pattern match directly on the event name.
-        """
-      end
-
-      Cap.CompileTimeValidation.validate_paired_keys!(authz_config, env.module, [
-        {:event_mappings, :event_context}
-      ])
-
-      Cap.CompileTimeValidation.validate_event_handlers!(authz_config, env.module)
-    end
-
-    :ok
-  end
+  def validate_live_component(env, _bytecode), do: Cap.CompileTimeValidation.validate_live_component(env.module)
 
   @router_module Module.concat(["AllocatorOneWeb", "Router"])
 
@@ -62,10 +32,5 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
     end
   else
     defp router_module, do: @router_module
-  end
-
-  defp get_authz_config(module) do
-    if function_exported?(module, :authorize, 0),
-      do: module.authorize()
   end
 end

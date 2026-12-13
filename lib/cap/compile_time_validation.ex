@@ -4,10 +4,11 @@ defmodule Cap.CompileTimeValidation do
   routed but not mapped, a mapping that names a context nobody loads, or a
   capability written without `~CAP` fails the build instead of a request.
 
-  `use Cap.Controller` and `use Cap.LiveView` register the checks. An
-  application that wires a door by hand calls `validate_controller/2` or
-  `validate_live_view/2` from its own `@after_compile` callback, and for a
-  LiveView names this module in `@on_definition` too.
+  `use Cap.Controller`, `use Cap.LiveView` and `use Cap.LiveComponent`
+  register the checks. An application that wires a door by hand calls
+  `validate_controller/2`, `validate_live_view/2` or
+  `validate_live_component/1` from its own `@after_compile` callback, and for
+  a LiveView or a LiveComponent names this module in `@on_definition` too.
 
   Every module that authorizes depends on this one at compile time, so it
   depends on nothing but `Cap.Capability`: a dependency added here recompiles
@@ -16,7 +17,12 @@ defmodule Cap.CompileTimeValidation do
 
   alias Cap.Capability
 
+  # The handle_event/3 wrapper `Cap.LiveComponent.Hooks` adds before compile
+  # matches no event name on purpose, and marks its first argument with this
+  # module as the variable's context so it can be told apart here.
   @doc false
+  def __on_definition__(_env, _kind, :handle_event, [{_, _, __MODULE__} | _], _guards, _body), do: :ok
+
   def __on_definition__(env, _kind, :handle_event, args, _guards, _body) do
     case List.first(args) do
       event_name when is_binary(event_name) ->
@@ -83,6 +89,9 @@ defmodule Cap.CompileTimeValidation do
 
   @doc false
   def __live_view__(env, _bytecode), do: validate_live_view(env.module, Module.get_attribute(env.module, :cap_router))
+
+  @doc false
+  def __live_component__(env, _bytecode), do: validate_live_component(env.module)
 
   @doc """
   Validates the controller's `authorize/0`, if it defines one.
@@ -228,6 +237,37 @@ defmodule Cap.CompileTimeValidation do
     else
       :ok
     end
+  end
+
+  @doc """
+  Validates the LiveComponent's `authorize/0`, if it defines one, while the
+  module is still open: it reads what `__on_definition__/6` recorded about
+  the module's `handle_event/3` clauses.
+
+  Every event the component handles must be named in `event_mappings`, and
+  every clause must match on the event name. Raises `ArgumentError` naming
+  the fix.
+  """
+  @spec validate_live_component(module()) :: :ok
+  def validate_live_component(module) do
+    Code.ensure_compiled!(module)
+    authz_config = get_authz_config(module)
+
+    if authz_config do
+      if Module.get_attribute(module, :_auth_event_without_pattern_match) do
+        raise ArgumentError, """
+        authorize/0 callback cannot be used with handle_event/3 clauses that do not pattern match directly on the event name.
+        """
+      end
+
+      validate_paired_keys!(authz_config, module, [
+        {:event_mappings, :event_context}
+      ])
+
+      validate_event_handlers!(authz_config, module)
+    end
+
+    :ok
   end
 
   @doc false

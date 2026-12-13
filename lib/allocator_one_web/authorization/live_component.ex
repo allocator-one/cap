@@ -79,12 +79,8 @@ defmodule AllocatorOneWeb.Authorization.LiveComponent do
   on the current context.
   """
 
-  @type capabilities() :: [Cap.Capability.t()]
-
-  @type authorization_config :: %{
-          required(:event_context) => %{atom() => function()},
-          required(:event_mappings) => %{String.t() => :skip | %{atom() => capabilities()}}
-        }
+  @type capabilities() :: Cap.LiveComponent.capabilities()
+  @type authorization_config :: Cap.LiveComponent.authorization_config()
 
   @callback authorize() :: authorization_config()
 

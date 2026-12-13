@@ -53,13 +53,16 @@ defmodule Cap.Host do
   @callback capabilities(context(), principal()) :: Cap.capabilities()
 
   @typedoc "The kind of door that was denied."
-  @type kind :: :controller_action | :live_action | :live_event | :live_info
+  @type kind :: :controller_action | :live_action | :live_event | :live_info | :component_event
 
   @typedoc """
   What was denied: the `:module` and its `:authorize` configuration, with
 
     * `:action` for a controller action or a live action, `:event` for a
       LiveView event and `:message` for a message a LiveView received;
+    * `:event` and `:view` for a LiveComponent's event: `:module` is the
+      component and `:view` the LiveView it is rendered in. `:event` is `nil`
+      when a component that checks an event itself reports its denial;
     * `:redirect`, `{redirect_opts, {flash_level, message} | nil}`: the
       options for `redirect/2` and the flash the door chose. A live action
       always has it. A controller action has it when its configuration sets a
@@ -69,7 +72,8 @@ defmodule Cap.Host do
           required(:module) => module(),
           required(:authorize) => map(),
           optional(:action) => atom(),
-          optional(:event) => String.t(),
+          optional(:event) => String.t() | nil,
+          optional(:view) => module(),
           optional(:message) => term(),
           optional(:redirect) => {keyword(), {atom(), String.t()} | nil}
         }
@@ -87,6 +91,10 @@ defmodule Cap.Host do
     * `:live_event` and `:live_info` get the socket of an event or a message
       whose handler will not run. The LiveView stays up, so this is where the
       user is told, with a flash for instance.
+    * `:component_event` gets the socket of a LiveComponent whose event
+      handler will not run. A flash put on a component's socket is the
+      component's own, so tell the user in whatever way the application
+      shows a component's messages.
   """
   @callback deny(kind(), Plug.Conn.t() | Socket.t(), details()) ::
               Plug.Conn.t() | Socket.t()
@@ -117,7 +125,8 @@ defmodule Cap.Host do
 
   A denied live action is redirected to the LiveView's `redirect_path` with
   the same flash. A denied event or message leaves the LiveView where it is
-  with an `:error` flash saying the action is not authorized.
+  with an `:error` flash saying the action is not authorized, and so does a
+  LiveComponent's denied event, on the component's own flash.
   """
   @spec default_deny(kind(), Plug.Conn.t() | Socket.t(), details()) ::
           Plug.Conn.t() | Socket.t()
@@ -153,6 +162,6 @@ defmodule Cap.Host do
     |> Phoenix.LiveView.redirect(redirect_opts)
   end
 
-  def default_deny(kind, socket, _details) when kind in [:live_event, :live_info],
+  def default_deny(kind, socket, _details) when kind in [:live_event, :live_info, :component_event],
     do: Phoenix.LiveView.put_flash(socket, :error, @default_event_flash)
 end
