@@ -24,7 +24,7 @@ defmodule Cap.LiveComponent do
         end
 
         defp event_context(socket, _params), do: socket.assigns.current_org
-        defp item_context(socket, _params), do: socket.assigns.item
+        defp item_context(socket, _params), do: Items.get_item!(socket.assigns.item.id)
       end
 
   `use Cap.LiveComponent` declares the behaviour, wraps the component's
@@ -91,6 +91,7 @@ defmodule Cap.LiveComponent do
           required(:event_mappings) => %{String.t() => :skip | %{atom() => capabilities()}}
         }
 
+  @doc "The component's authorization configuration. See the module documentation."
   @callback authorize() :: authorization_config()
 
   @optional_callbacks [authorize: 0]

@@ -150,6 +150,7 @@ defmodule Cap.LiveView do
           optional(:authorized_event) => (term(), String.t(), map(), map() -> any())
         }
 
+  @doc "The LiveView's authorization configuration. See the module documentation."
   @callback authorize() :: authorization_config()
 
   @optional_callbacks [authorize: 0]

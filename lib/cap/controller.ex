@@ -117,6 +117,7 @@ defmodule Cap.Controller do
           optional(:authorized_action) => (Plug.Conn.t(), atom(), map(), map() -> Plug.Conn.t())
         }
 
+  @doc "The controller's authorization configuration. See the module documentation."
   @callback authorize() :: authorization_config()
 
   @optional_callbacks [authorize: 0]
