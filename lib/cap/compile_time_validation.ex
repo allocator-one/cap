@@ -6,7 +6,7 @@ defmodule Cap.CompileTimeValidation do
 
   `use Cap.Controller`, `use Cap.LiveView` and `use Cap.LiveComponent`
   register the checks. An application that wires a door by hand calls
-  `validate_controller/2`, `validate_live_view/2` or
+  `validate_controller/3`, `validate_live_view/2` or
   `validate_live_component/1` from its own `@after_compile` callback, and for
   a LiveView or a LiveComponent names this module in `@on_definition` too.
 
@@ -33,7 +33,7 @@ defmodule Cap.CompileTimeValidation do
   ]
   @live_component_keys [:event_context, :event_mappings]
 
-  # The handle_event/3 wrapper `Cap.LiveComponent.Hooks` adds before compile
+  # The handle_event/3 wrapper `Cap.LiveComponent.Wrapper` adds before compile
   # matches no event name on purpose, and marks its first argument with this
   # module as the variable's context so it can be told apart here.
   @doc false
@@ -101,7 +101,13 @@ defmodule Cap.CompileTimeValidation do
   end
 
   @doc false
-  def __controller__(env, _bytecode), do: validate_controller(env.module, Module.get_attribute(env.module, :cap_router))
+  def __controller__(env, _bytecode) do
+    validate_controller(
+      env.module,
+      Module.get_attribute(env.module, :cap_router),
+      Module.get_attribute(env.module, :cap_host)
+    )
+  end
 
   @doc false
   def __live_view__(env, _bytecode), do: validate_live_view(env.module, Module.get_attribute(env.module, :cap_router))
@@ -113,16 +119,18 @@ defmodule Cap.CompileTimeValidation do
   Validates the controller's `authorize/0`, if it defines one.
 
   With a `router`, every action the router reaches in this controller must be
-  named in `action_mappings`. `nil` skips that check. Raises `ArgumentError`
-  naming the fix.
+  named in `action_mappings`. `nil` skips that check. A `denial_response`
+  must be one of the `host`'s `c:Cap.Host.denial_responses/0`. Raises
+  `ArgumentError` naming the fix.
   """
-  @spec validate_controller(module(), module() | nil) :: :ok
-  def validate_controller(module, router) do
+  @spec validate_controller(module(), module() | nil, module()) :: :ok
+  def validate_controller(module, router, host) do
     Code.ensure_compiled!(module)
     authz_config = get_authz_config(module)
 
     if authz_config do
       validate_known_keys!(authz_config, module, @controller_keys)
+      validate_denial_response!(authz_config, module, host)
 
       routes = if router, do: Phoenix.Router.routes(router), else: []
 
@@ -308,13 +316,39 @@ defmodule Cap.CompileTimeValidation do
     end
   end
 
-  defp did_you_mean(unknown, known_keys) do
+  defp did_you_mean(unknown, known_keys) when is_atom(unknown) do
     {closest, distance} =
       known_keys
-      |> Enum.map(&{&1, String.jaro_distance(to_string(unknown), Atom.to_string(&1))})
+      |> Enum.map(&{&1, String.jaro_distance(Atom.to_string(unknown), Atom.to_string(&1))})
       |> Enum.max_by(&elem(&1, 1))
 
     if distance >= 0.8, do: " Did you mean #{inspect(closest)}?", else: ""
+  end
+
+  defp did_you_mean(_unknown, _known_keys), do: ""
+
+  # The host answers the values it lists; any other would fall to the answer
+  # of a door that set none, without a word.
+  defp validate_denial_response!(authz_config, module, host) do
+    with {:ok, value} when not is_nil(value) <- Map.fetch(authz_config, :denial_response),
+         accepted = denial_responses(host),
+         false <- value in accepted do
+      raise ArgumentError, """
+      Unknown denial_response #{inspect(value)} in authorize/0 of #{inspect(module)}.
+
+      The values #{inspect(host)} answers: #{Enum.map_join(accepted, ", ", &inspect/1)}
+
+      To add one, answer it in #{inspect(host)}.deny/3 and list it in #{inspect(host)}.denial_responses/0.
+      """
+    else
+      _valid -> :ok
+    end
+  end
+
+  defp denial_responses(host) do
+    Code.ensure_compiled!(host)
+
+    if function_exported?(host, :denial_responses, 0), do: host.denial_responses(), else: [:json]
   end
 
   @doc false

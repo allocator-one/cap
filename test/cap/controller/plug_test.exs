@@ -21,7 +21,7 @@ defmodule Cap.Controller.PlugTest.Controller do
   defmacro __using__(_opts) do
     quote do
       use Phoenix.Controller, formats: [:html, :json]
-      use Cap.Controller, host: Cap.Controller.PlugTest.Host
+      use Cap.Controller, host: Cap.Controller.PlugTest.Host, router: false
 
       import Cap.Controller.PlugTest.Registry, only: [sigil_CAP: 2]
     end
@@ -1120,6 +1120,23 @@ defmodule Cap.Controller.PlugTest do
           def authorize, do: %{context: %{}, action_mappings: %{index: :skip}}
         end
       end
+    end
+
+    test "raises when the router is neither named nor declined" do
+      error =
+        assert_raise ArgumentError, fn ->
+          defmodule RouterlessController do
+            @moduledoc false
+            use Phoenix.Controller, formats: [:html]
+            use Cap.Controller, host: Host
+
+            def authorize, do: %{context: %{}, action_mappings: %{index: :skip}}
+          end
+        end
+
+      assert error.message =~ "use Cap.Controller needs to know the router"
+      assert error.message =~ "router: MyAppWeb.Router"
+      assert error.message =~ "router: false"
     end
 
     test "raises when using unknown ~CAP capability" do

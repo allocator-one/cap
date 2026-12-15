@@ -19,7 +19,7 @@ defmodule Cap.CompileTimeValidation.KnownKeysTest.Door do
   defmacro __using__(:controller) do
     quote do
       use Phoenix.Controller, formats: [:html]
-      use Cap.Controller, host: Cap.CompileTimeValidation.KnownKeysTest.Host
+      use Cap.Controller, host: Cap.CompileTimeValidation.KnownKeysTest.Host, router: false
 
       import Cap.CompileTimeValidation.KnownKeysTest.Registry, only: [sigil_CAP: 2]
     end
@@ -28,7 +28,7 @@ defmodule Cap.CompileTimeValidation.KnownKeysTest.Door do
   defmacro __using__(:live_view) do
     quote do
       use Phoenix.LiveView
-      use Cap.LiveView, host: Cap.CompileTimeValidation.KnownKeysTest.Host
+      use Cap.LiveView, host: Cap.CompileTimeValidation.KnownKeysTest.Host, router: false
 
       import Cap.CompileTimeValidation.KnownKeysTest.Registry, only: [sigil_CAP: 2]
     end
@@ -51,6 +51,7 @@ defmodule Cap.CompileTimeValidation.KnownKeysTest do
 
   alias Cap.CompileTimeValidation
   alias Cap.CompileTimeValidation.KnownKeysTest.Door
+  alias Cap.CompileTimeValidation.KnownKeysTest.Host
 
   defmodule FullController do
     @moduledoc false
@@ -146,9 +147,21 @@ defmodule Cap.CompileTimeValidation.KnownKeysTest do
       def authorize, do: %{context: %{}, action_mappings: %{}, zzz: true}
     end
 
-    error = assert_raise ArgumentError, fn -> CompileTimeValidation.validate_controller(StrangeController, nil) end
+    error =
+      assert_raise ArgumentError, fn ->
+        CompileTimeValidation.validate_controller(StrangeController, nil, Host)
+      end
 
     assert error.message =~ "Unknown key :zzz"
     refute error.message =~ "Did you mean"
+
+    defmodule TupleKeyController do
+      @moduledoc false
+      def authorize, do: %{{:event, "save"} => true, context: %{}, action_mappings: %{}}
+    end
+
+    assert_raise ArgumentError, ~r/Unknown key {:event, "save"}/, fn ->
+      CompileTimeValidation.validate_controller(TupleKeyController, nil, Host)
+    end
   end
 end

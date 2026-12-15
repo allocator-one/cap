@@ -27,7 +27,7 @@ defmodule Cap.Host do
 
   `use Cap.Host` declares the behaviour and defines `c:deny/3` as
   `default_deny/3`, which the application overrides to render denials its own
-  way.
+  way, and `c:denial_responses/0` as `[:json]`.
   """
 
   import Phoenix.Controller, only: [json: 2, put_flash: 3, redirect: 2]
@@ -99,6 +99,20 @@ defmodule Cap.Host do
   @callback deny(kind(), Plug.Conn.t() | Socket.t(), details()) ::
               Plug.Conn.t() | Socket.t()
 
+  @doc """
+  The values a controller's `denial_response` may take: the ones `c:deny/3`
+  answers in a form of their own.
+
+  A controller whose `authorize/0` sets any other value fails to compile, so
+  a mistyped one is not quietly answered like a door that set none.
+  `use Cap.Host` defines it as `[:json]`, which is what `default_deny/3`
+  knows; a host that answers more values in its `c:deny/3` lists them here.
+  A host that does not define it accepts `[:json]`.
+  """
+  @callback denial_responses() :: [term()]
+
+  @optional_callbacks denial_responses: 0
+
   @doc false
   defmacro __using__(_opts) do
     quote do
@@ -107,7 +121,10 @@ defmodule Cap.Host do
       @impl Cap.Host
       def deny(kind, conn_or_socket, details), do: Cap.Host.default_deny(kind, conn_or_socket, details)
 
-      defoverridable deny: 3
+      @impl Cap.Host
+      def denial_responses, do: [:json]
+
+      defoverridable deny: 3, denial_responses: 0
     end
   end
 

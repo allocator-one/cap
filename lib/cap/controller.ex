@@ -39,10 +39,12 @@ defmodule Cap.Controller do
 
   - `host` - Required. The application's `Cap.Host`. Leaving it out is a
     compile error.
-  - `router` - Optional. The router that routes to this controller. With it,
-    an action the router reaches and `action_mappings` does not name fails
-    compilation. Without it that check is skipped and the same omission
-    raises on the first request to the action.
+  - `router` - Required. The router that routes to this controller, or
+    `false`. With a router, an action it reaches and `action_mappings` does
+    not name fails compilation. `router: false` skips that check, and the
+    same omission then raises on the first request to the action. Leaving
+    the option out is a compile error, so the check is never skipped by
+    accident.
 
     The controller depends on the router at runtime only, so a router change
     does not recompile every controller. The cost: the check runs when the
@@ -67,8 +69,9 @@ defmodule Cap.Controller do
   - `assigns_key` - Optional. The key under which context values are assigned. Defaults to `:authz`.
   - `denial_response` - Optional. Read by the host's `c:Cap.Host.deny/3`, which decides how
     a denial looks. The default host answers `:json` with a JSON 404; an application's
-    host may define more values. A door that sets it is not redirected: its `redirect_path`
-    is not resolved.
+    host may define more values and lists them in `c:Cap.Host.denial_responses/0`. A value
+    the host does not list fails compilation. A door that sets it is not redirected: its
+    `redirect_path` is not resolved.
 
   ## Context functions
 
@@ -141,12 +144,34 @@ defmodule Cap.Controller do
           """
       end
 
-    router = Keyword.get(opts, :router)
+    # No default: leaving the router out would skip the routed-door check
+    # without a word, so opting out has to be written.
+    router =
+      case Keyword.fetch(opts, :router) do
+        {:ok, false} ->
+          nil
+
+        {:ok, router} when is_atom(router) and router not in [nil, true] ->
+          router
+
+        _missing ->
+          raise ArgumentError, """
+          use Cap.Controller needs to know the router in #{inspect(__CALLER__.module)}:
+
+              use Cap.Controller, host: MyAppWeb.Authorization, router: MyAppWeb.Router
+
+          With the router, a action it reaches in this controller and authorize/0 does not map
+          fails compilation. To go without that check, say so:
+
+              use Cap.Controller, host: MyAppWeb.Authorization, router: false
+          """
+      end
 
     quote do
       @behaviour Cap.Controller
 
       @cap_router unquote(router)
+      @cap_host unquote(host)
       @after_compile {Cap.CompileTimeValidation, :__controller__}
 
       plug Cap.Controller.Plug, host: unquote(host)

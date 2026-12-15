@@ -40,7 +40,7 @@ end
 defmodule Cap.LiveComponent.HooksTest.QuotedHost do
   @moduledoc false
   defmacro __before_compile__(env) do
-    Cap.LiveComponent.Hooks.__wrap__(
+    Cap.LiveComponent.Wrapper.__wrap__(
       env,
       quote(do: Cap.LiveComponent.HooksTest.Host.itself()),
       principal_assign: :current_user

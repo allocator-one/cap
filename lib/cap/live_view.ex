@@ -57,11 +57,13 @@ defmodule Cap.LiveView do
 
   - `host` - Required. The application's `Cap.Host`. Leaving it out is a
     compile error.
-  - `router` - Optional. The router that routes to this LiveView. With it, a
-    live action the router reaches and `live_action_mappings` does not name
-    fails compilation. Without it that check is skipped and the same omission
-    raises when the page is opened. As in `Cap.Controller`, the router is a
-    runtime dependency, so the check runs when the LiveView itself compiles.
+  - `router` - Required. The router that routes to this LiveView, or
+    `false`. With a router, a live action it reaches and
+    `live_action_mappings` does not name fails compilation. `router: false`
+    skips that check, and the same omission then raises when the page is
+    opened. Leaving the option out is a compile error. As in
+    `Cap.Controller`, the router is a runtime dependency, so the check runs
+    when the LiveView itself compiles.
 
   ## Configuration returned by `authorize/0`
 
@@ -174,7 +176,28 @@ defmodule Cap.LiveView do
           """
       end
 
-    router = Keyword.get(opts, :router)
+    # No default: leaving the router out would skip the routed-door check
+    # without a word, so opting out has to be written.
+    router =
+      case Keyword.fetch(opts, :router) do
+        {:ok, false} ->
+          nil
+
+        {:ok, router} when is_atom(router) and router not in [nil, true] ->
+          router
+
+        _missing ->
+          raise ArgumentError, """
+          use Cap.LiveView needs to know the router in #{inspect(__CALLER__.module)}:
+
+              use Cap.LiveView, host: MyAppWeb.Authorization, router: MyAppWeb.Router
+
+          With the router, a live action it reaches in this LiveView and authorize/0 does not map
+          fails compilation. To go without that check, say so:
+
+              use Cap.LiveView, host: MyAppWeb.Authorization, router: false
+          """
+      end
 
     quote do
       @behaviour Cap.LiveView

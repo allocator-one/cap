@@ -9,6 +9,10 @@ use Cap.Controller, host: MyAppWeb.Authorization, router: MyAppWeb.Router
 at that point, so place it after any plug that must run before authorization
 (one that assigns the current user, say).
 
+Both options are required. `router:` is the router that reaches the
+controller, so that a routed action `authorize/0` does not map fails the
+build; `router: false` declines that check in so many words.
+
 ```elixir
 @impl Cap.Controller
 def authorize do
@@ -35,13 +39,16 @@ end
 - A denied request is handed to the host's `deny/3` and always halted. With
   the default host that is a redirect to `redirect_path` with a flash, or a
   404 when the controller names none, so a denial does not confirm that a
-  record exists. `denial_response: :json` answers with a JSON 404.
+  record exists. `denial_response: :json` answers with a JSON 404. A host
+  that answers more values in its `deny/3` lists them in
+  `denial_responses/0`; a value the host does not list fails compilation, so
+  a mistyped one is not answered like a door that set none.
 
 ## What fails, and when
 
 | Mistake | Caught |
 | --- | --- |
-| A routed action without a mapping | at compile time, with `router:`; otherwise on the first request, which raises instead of running the action |
+| A routed action without a mapping | at compile time, with `router: MyAppWeb.Router`; with `router: false` on the first request, which raises instead of running the action |
 | A mapping that names a context key without a function | at compile time |
 | A capability written without `~CAP` | at compile time |
 | An unknown capability name | at compile time, by the sigil |

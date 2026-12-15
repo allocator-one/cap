@@ -9,10 +9,13 @@ defmodule AllocatorOneWeb.Authorization.CompiletimeValidation do
   Use private functions with `Module.concat` for any application module references.
   """
 
+  @host_module Module.concat(["AllocatorOneWeb", "Authorization", "Host"])
+
   def __on_definition__(env, kind, name, args, guards, body),
     do: Cap.CompileTimeValidation.__on_definition__(env, kind, name, args, guards, body)
 
-  def validate_controller(env, _bytecode), do: Cap.CompileTimeValidation.validate_controller(env.module, router_module())
+  def validate_controller(env, _bytecode),
+    do: Cap.CompileTimeValidation.validate_controller(env.module, router_module(), @host_module)
 
   def validate_live_view(env, _bytecode), do: Cap.CompileTimeValidation.validate_live_view(env.module, router_module())
 

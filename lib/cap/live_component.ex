@@ -124,7 +124,7 @@ defmodule Cap.LiveComponent do
 
       @cap_live_component {unquote(host), unquote(hook_opts)}
       @on_definition Cap.CompileTimeValidation
-      @before_compile Cap.LiveComponent.Hooks
+      @before_compile Cap.LiveComponent.Wrapper
       @after_compile {Cap.CompileTimeValidation, :__live_component__}
     end
   end

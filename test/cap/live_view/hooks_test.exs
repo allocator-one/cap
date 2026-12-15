@@ -22,7 +22,7 @@ defmodule Cap.LiveView.HooksTest.LiveView do
   defmacro __using__(_opts) do
     quote do
       use Phoenix.LiveView
-      use Cap.LiveView, host: Cap.LiveView.HooksTest.Host
+      use Cap.LiveView, host: Cap.LiveView.HooksTest.Host, router: false
 
       import Cap.LiveView.HooksTest.Registry, only: [sigil_CAP: 2]
     end
@@ -1938,6 +1938,23 @@ defmodule Cap.LiveView.HooksTest do
           end
         end
       end
+    end
+
+    test "raises when the router is neither named nor declined" do
+      error =
+        assert_raise ArgumentError, fn ->
+          defmodule RouterlessView do
+            @moduledoc false
+            use Phoenix.LiveView
+            use Cap.LiveView, host: Host
+
+            def authorize, do: %{redirect_path: "/"}
+          end
+        end
+
+      assert error.message =~ "use Cap.LiveView needs to know the router"
+      assert error.message =~ "router: MyAppWeb.Router"
+      assert error.message =~ "router: false"
     end
 
     test "raises when the host is left out" do

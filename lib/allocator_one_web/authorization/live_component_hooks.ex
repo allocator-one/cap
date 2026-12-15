@@ -9,8 +9,14 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
 
   ---
 
-  Wires every LiveComponent to Cap (`Cap.LiveComponent.Hooks`), which
+  Wires every LiveComponent to Cap (`Cap.LiveComponent.Wrapper`), which
   authorizes `handle_event/3` against the component's `authorize/0`.
+
+  `Cap.LiveComponent.Wrapper` is the one module named here, because its code
+  runs while a component compiles. The functions below that run on an event
+  reach `Cap.LiveComponent.Hooks` through `Module.concat`, like every other
+  module this one calls: named directly, a change to how Cap runs a check
+  would recompile every LiveComponent.
 
   The principal is the component's `current_scope` assign, which the parent
   passes (`current_scope={@current_scope}`); there is no `current_user`
@@ -28,7 +34,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
   See `AllocatorOneWeb.Authorization.LiveComponent` for usage documentation.
   """
 
-  alias Cap.LiveComponent.Hooks
+  alias Cap.LiveComponent.Wrapper
 
   defmacro __before_compile__(env) do
     # Outside `:prod`, an authorized component rendered without the prop fails
@@ -36,7 +42,7 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
     # credo:disable-for-next-line Credo.Check.Warning.MixEnv
     validate? = Mix.env() != :prod
 
-    Hooks.__wrap__(
+    Wrapper.__wrap__(
       env,
       quote(do: AllocatorOneWeb.Authorization.LiveComponentHooks.__host__()),
       principal_assign: :current_scope,
@@ -111,20 +117,22 @@ defmodule AllocatorOneWeb.Authorization.LiveComponentHooks do
 
   @doc false
   def __authorize_event__(module, event, params, socket, super_fn) do
-    Hooks.__authorize_event__(__host__(), :current_scope, module, event, params, socket, super_fn)
+    cap_hooks_module().__authorize_event__(__host__(), :current_scope, module, event, params, socket, super_fn)
   end
 
   # Used by components that check their own capabilities per event
   # (`CompanySearchComponent`), so the denial reads the same everywhere.
   @doc false
   def __deny_event__(socket) do
-    Hooks.__deny_event__(__host__(), socket, %{
+    cap_hooks_module().__deny_event__(__host__(), socket, %{
       module: socket.view,
       event: nil,
       authorize: %{},
       principal: socket.assigns[:current_scope]
     })
   end
+
+  defp cap_hooks_module, do: Module.concat(["Cap", "LiveComponent", "Hooks"])
 
   defp universe_access_hook_module, do: Module.concat(["AllocatorOneWeb", "Universe", "AccessHook"])
 end

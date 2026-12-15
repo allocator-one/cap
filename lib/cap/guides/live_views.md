@@ -5,6 +5,10 @@ use Phoenix.LiveView
 use Cap.LiveView, host: MyAppWeb.Authorization, router: MyAppWeb.Router
 ```
 
+Both options are required. `router:` is the router that reaches the
+LiveView, so that a routed live action `authorize/0` does not map fails the
+build; `router: false` declines that check in so many words.
+
 A LiveView has three kinds of door, and `authorize/0` declares all of them:
 
 ```elixir

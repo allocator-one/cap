@@ -50,6 +50,8 @@ defmodule AllocatorOneWeb.Authorization.Controller do
     forbidden records alike with 403 (the iOS data room API), or `{:json, :not_found_envelope}`
     for a product API door whose denial must read as a missing record: the API's own error
     envelope (`AllocatorOneInfraoneApi.Errors`) as a 404, so no body tells the two apart.
+    Any other value fails compilation: the values are the ones
+    `AllocatorOneWeb.Authorization.Host.denial_responses/0` lists.
 
   ## Context Functions
 
