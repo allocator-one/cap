@@ -17,6 +17,22 @@ defmodule Cap.CompileTimeValidation do
 
   alias Cap.Capability
 
+  # Every key each kind of door reads from `authorize/0`, as its moduledoc
+  # lists them. A new option is added here and there together.
+  @controller_keys [:context, :action_mappings, :redirect_path, :denial_response, :assigns_key, :authorized_action]
+  @live_view_keys [
+    :redirect_path,
+    :live_action_context,
+    :live_action_mappings,
+    :event_context,
+    :event_mappings,
+    :info_context,
+    :info_mapping,
+    :assigns_key,
+    :authorized_event
+  ]
+  @live_component_keys [:event_context, :event_mappings]
+
   # The handle_event/3 wrapper `Cap.LiveComponent.Hooks` adds before compile
   # matches no event name on purpose, and marks its first argument with this
   # module as the variable's context so it can be told apart here.
@@ -106,6 +122,8 @@ defmodule Cap.CompileTimeValidation do
     authz_config = get_authz_config(module)
 
     if authz_config do
+      validate_known_keys!(authz_config, module, @controller_keys)
+
       routes = if router, do: Phoenix.Router.routes(router), else: []
 
       controller_actions =
@@ -168,6 +186,8 @@ defmodule Cap.CompileTimeValidation do
     authz_config = get_authz_config(module)
 
     if authz_config do
+      validate_known_keys!(authz_config, module, @live_view_keys)
+
       if Module.get_attribute(module, :_auth_event_without_pattern_match) do
         raise ArgumentError, """
         authorize/0 callback cannot be used with handle_event/3 clauses that do not pattern match directly on the event name.
@@ -254,6 +274,8 @@ defmodule Cap.CompileTimeValidation do
     authz_config = get_authz_config(module)
 
     if authz_config do
+      validate_known_keys!(authz_config, module, @live_component_keys)
+
       if Module.get_attribute(module, :_auth_event_without_pattern_match) do
         raise ArgumentError, """
         authorize/0 callback cannot be used with handle_event/3 clauses that do not pattern match directly on the event name.
@@ -268,6 +290,31 @@ defmodule Cap.CompileTimeValidation do
     end
 
     :ok
+  end
+
+  # A key outside the set a door kind reads is a typo of one inside it: the
+  # door would compile and the option would do nothing.
+  defp validate_known_keys!(authz_config, module, known_keys) do
+    case Map.keys(authz_config) -- known_keys do
+      [] ->
+        :ok
+
+      [unknown | _] ->
+        raise ArgumentError, """
+        Unknown key #{inspect(unknown)} in authorize/0 of #{inspect(module)}.#{did_you_mean(unknown, known_keys)}
+
+        The keys this door accepts: #{Enum.map_join(known_keys, ", ", &inspect/1)}
+        """
+    end
+  end
+
+  defp did_you_mean(unknown, known_keys) do
+    {closest, distance} =
+      known_keys
+      |> Enum.map(&{&1, String.jaro_distance(to_string(unknown), Atom.to_string(&1))})
+      |> Enum.max_by(&elem(&1, 1))
+
+    if distance >= 0.8, do: " Did you mean #{inspect(closest)}?", else: ""
   end
 
   @doc false

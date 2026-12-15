@@ -23,6 +23,9 @@ What Cap guarantees, and what it leaves to the application.
 - **Deferred capabilities fail closed.** Only a predicate that returns
   exactly `true` grants.
 - **An unknown capability does not compile.**
+- **An unknown key of `authorize/0` does not compile.** A mistyped option
+  (`event_mapings`) would otherwise be ignored and the door would compile
+  without it. The error names the key and the keys the door accepts.
 
 ## What it does not guarantee
 
