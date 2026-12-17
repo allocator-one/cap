@@ -47,8 +47,25 @@ defmodule AllocatorOne.Authorization.Capabilities do
   defp compute(context, %Scope{} = scope) do
     context
     |> adapter().get_user_capabilities(scope)
-    |> List.flatten()
-    |> Enum.filter(& &1)
+    |> normalize()
+  end
+
+  @doc """
+  The capabilities the scope's principal holds on each of many funds, as a map of fund
+  id to capabilities. Same rules as `get_user_capabilities/2` on a fund, batched for
+  list pages. An adapter without the batched form is asked per fund.
+  """
+  @spec get_funds_capabilities([AllocatorOne.Funds.Fund.t()], Scope.t()) :: %{binary() => user_capabilities()}
+  def get_funds_capabilities(funds, %Scope{} = scope) do
+    adapter = adapter()
+
+    if Code.ensure_loaded?(adapter) and function_exported?(adapter, :get_funds_capabilities, 2) do
+      funds
+      |> adapter.get_funds_capabilities(scope)
+      |> Map.new(fn {id, caps} -> {id, normalize(caps)} end)
+    else
+      Map.new(funds, &{&1.id, get_user_capabilities(&1, scope)})
+    end
   end
 
   @doc """
@@ -70,6 +87,12 @@ defmodule AllocatorOne.Authorization.Capabilities do
   """
   @spec has_capability?(Cap.Capability.t() | [Cap.Capability.t()], user_capabilities()) :: boolean()
   defdelegate has_capability?(capabilities, current_capabilities), to: Cap
+
+  defp normalize(capabilities) do
+    capabilities
+    |> List.flatten()
+    |> Enum.filter(& &1)
+  end
 
   defp adapter do
     Application.get_env(:allocator_one, :authorization_capabilities_adapter, CapabilitiesImpl)
