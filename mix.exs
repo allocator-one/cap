@@ -1,7 +1,7 @@
 defmodule Cap.MixProject do
   use Mix.Project
 
-  @version "0.1.0"
+  @version "0.1.1"
   @source_url "https://github.com/allocator-one/cap"
 
   def project do
@@ -34,8 +34,11 @@ defmodule Cap.MixProject do
       {:plug, "~> 1.16"},
       {:telemetry, "~> 1.0"},
       # Only for `Cap.Credo.NoCatchAllInfoMapping`, which is defined where
-      # Credo is loaded.
-      {:credo, "~> 1.7", only: [:dev, :test], runtime: false, optional: true},
+      # Credo is loaded. Optional and in every environment: an application
+      # compiles its dependencies without their `:only` dependencies, so an
+      # `only: [:dev, :test]` here would let Cap compile before the
+      # application's Credo and leave the check undefined.
+      {:credo, "~> 1.7", runtime: false, optional: true},
       {:catalyst, "~> 1.0", only: :dev, runtime: false},
       {:ex_doc, ">= 0.0.0", only: :dev, runtime: false}
     ]

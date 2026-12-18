@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.1
+
+- `Cap.Credo.NoCatchAllInfoMapping` is defined when Cap is a dependency of an
+  application that has Credo. Cap declared Credo for `:dev` and `:test` only,
+  which an application ignores when it compiles Cap, so Cap could compile
+  before Credo and leave the check out.
+
 ## v0.1.0
 
 First version of Cap as a project of its own. Until now it was developed
