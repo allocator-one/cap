@@ -70,7 +70,7 @@ defmodule Cap.MixProject do
   defp package do
     [
       name: :cap,
-      maintainers: ["Allocator One"],
+      maintainers: ["Allocator One", "Aaron Tinio", "Dorian Iacobescu", "Michael Ströck", "Sheharyar Naseer"],
       licenses: ["MIT"],
       files: [".formatter.exs", "mix.exs", "lib", "guides", "README.md", "CHANGELOG.md", "LICENSE*"],
       links: %{"Source" => @source_url}
