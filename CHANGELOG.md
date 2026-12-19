@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.1.2
+
+- Cap is under the MIT licence.
+
 ## v0.1.1
 
 - `Cap.Credo.NoCatchAllInfoMapping` is defined when Cap is a dependency of an

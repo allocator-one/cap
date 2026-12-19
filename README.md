@@ -69,7 +69,7 @@ Cap is not on Hex yet. Depend on a tag of this repository:
 ```elixir
 def deps do
   [
-    {:cap, git: "https://github.com/allocator-one/cap.git", tag: "v0.1.1"}
+    {:cap, git: "https://github.com/allocator-one/cap.git", tag: "v0.1.2"}
   ]
 end
 ```
@@ -84,3 +84,7 @@ mix format --check-formatted
 
 Versions follow [the changelog](CHANGELOG.md). A release is a `vX.Y.Z` tag on
 `main` with the same version in `mix.exs`.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

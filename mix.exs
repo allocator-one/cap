@@ -1,7 +1,7 @@
 defmodule Cap.MixProject do
   use Mix.Project
 
-  @version "0.1.1"
+  @version "0.1.2"
   @source_url "https://github.com/allocator-one/cap"
 
   def project do
@@ -67,13 +67,11 @@ defmodule Cap.MixProject do
     ]
   end
 
-  # Cap is not published to Hex yet. The licence is decided before it is, and
-  # `licenses` and the `LICENSE` file are added then.
   defp package do
     [
       name: :cap,
       maintainers: ["Allocator One"],
-      licenses: [],
+      licenses: ["MIT"],
       files: [".formatter.exs", "mix.exs", "lib", "guides", "README.md", "CHANGELOG.md", "LICENSE*"],
       links: %{"Source" => @source_url}
     ]
