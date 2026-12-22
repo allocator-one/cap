@@ -1,4 +1,4 @@
-# Cap
+# 🧢 Cap
 
 Capability-based authorization for Phoenix applications.
 
